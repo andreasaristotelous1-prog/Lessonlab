@@ -1568,7 +1568,30 @@ window.PV = function (o) {
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = S.pin ? grab(S.pin.ax, S.pin.ay) : null; layout(); if (g2) put(g2); render(); }, 160);
     },
     count() { return S.els.length; },
-    grab, 
+    grab,
+    /* touch pinch, done with a transform only while the fingers are down (no re-layout, so nothing can jump); the real zoom is applied once, when they lift */
+    pinchBegin(cx, cy) {
+      if (!S.doc) return; const r = area.getBoundingClientRect(), hr = host.getBoundingClientRect(), kx = hr.width ? host.offsetWidth / hr.width : 1, ky = hr.height ? host.offsetHeight / hr.height : 1;
+      S.pz = { z0: S.zoom, g: grab(cx - r.left, cy - r.top), cx0: cx, cy0: cy, cx, cy, s: 1, kx, ky };
+      host.style.transformOrigin = ((cx - hr.left) * kx) + 'px ' + ((cy - hr.top) * ky) + 'px'; host.style.willChange = 'transform';
+      { const H = document.documentElement; if (H.classList.contains('ll-flat')) H.classList.add('ll-zooming'); }
+    },
+    pinchMove(ratio, cx, cy) {
+      const p = S.pz; if (!p) return;
+      const z = Math.min(Math.max(p.z0 * ratio, o.minZoom || 1), o.maxZoom || 5); p.s = z / p.z0; p.cx = cx; p.cy = cy;
+      host.style.transform = 'translate(' + ((cx - p.cx0) * p.kx) + 'px,' + ((cy - p.cy0) * p.ky) + 'px) scale(' + p.s + ')';
+      S.hold = performance.now() + 900;
+    },
+    pinchEnd() {
+      const p = S.pz; if (!p) return; S.pz = null;
+      host.style.transform = ''; host.style.transformOrigin = ''; host.style.willChange = '';
+      const r = area.getBoundingClientRect(), z = p.z0 * p.s;
+      if (Math.abs(p.s - 1) > .002 || Math.abs(p.cx - p.cx0) + Math.abs(p.cy - p.cy0) > 1) {
+        S.zoom = z; layout(); if (p.g) { p.g.ax = p.cx - r.left; p.g.ay = p.cy - r.top; put(p.g); S.pin = p.g; } render();
+      }
+      S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
+      setTimeout(() => document.documentElement.classList.remove('ll-zooming'), 300);
+    },
     /* touch pinch: drive the zoom straight from the fingers (no smoothing), keeping the grabbed spot of the page under the fingers' centre */
     pinch(z, g, cx, cy) {
       z = Math.min(Math.max(z, o.minZoom || 1), o.maxZoom || 5); if (!S.doc || !g) return;
@@ -1912,22 +1935,17 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
     })(scrollArea);
     /* pinch to zoom on touch screens (booklet area only) */
     (function (el) {
-      let d0 = 0, z0 = 1, g0 = null, raf = 0, last = null;
+      let d0 = 0, raf = 0, last = null;
       const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-      el.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-          d0 = dist(e.touches) || 1; zTgt = null; z0 = pv.zoom;
-          const r = el.getBoundingClientRect(), cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-          g0 = pv.grab(cx - r.left, cy - r.top);   /* the exact spot of the page between the fingers */
-        }
-      }, { passive: true });
+      const mid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+      el.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches) || 1; zTgt = null; const m = mid(e.touches); pv.pinchBegin(m[0], m[1]); } }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if (e.touches.length !== 2 || !d0) return;
-        e.preventDefault();
-        last = { z: z0 * dist(e.touches) / d0, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
-        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (last && d0) pv.pinch(last.z, g0, last.cx, last.cy); });   /* at most once per frame */
+        e.preventDefault(); const m = mid(e.touches); last = [dist(e.touches) / d0, m[0], m[1]];
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (last && d0) pv.pinchMove(last[0], last[1], last[2]); });
       }, { passive: false });
-      el.addEventListener('touchend', (e) => { if (e.touches.length < 2) { d0 = 0; g0 = null; last = null; } }, { passive: true });
+      const end = (e) => { if (e.touches.length < 2 && d0) { d0 = 0; cancelAnimationFrame(raf); raf = 0; if (last) pv.pinchMove(last[0], last[1], last[2]); last = null; pv.pinchEnd(); } };
+      el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true });
     })(scrollArea);
     /* tilted screen on a touch tablet: finger-scroll the booklet ourselves (the browser's own scrolling can stall inside the tilted, scaled page) */
     (function (el) {
