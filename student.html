@@ -1544,6 +1544,12 @@ window.PV = function (o) {
     clearTimeout(S.rt); S.rt = setTimeout(() => { const g2 = grab(keep.ax, keep.ay); layout(); if (g2) put(g2); render(); }, 120);
   }).observe(area);
 
+  const ltx = (el) => { let x = 0; for (let n = el; n; n = n.offsetParent) x += n.offsetLeft; return x; };
+  const pgTop = (i) => lt(S.els[i]) - lt(area) - area.clientTop, pgLeft = (i) => ltx(S.els[i]) - ltx(area) - area.clientLeft;
+  function anchor(p) {   /* scroll so that the remembered spot of the page sits at the fingers' centre */
+    const el = S.els[p.ai]; if (!el) return;
+    area.scrollTop = pgTop(p.ai) + p.fy * el.offsetHeight - p.ly; area.scrollLeft = pgLeft(p.ai) + p.fx * el.offsetWidth - p.lx;
+  }
   return {
     get zoom() { return S.zoom; }, get cur() { return S.cur; }, get doc() { return S.doc; },
     async setDoc(doc, start) { window.__lbDoc = doc;
@@ -1569,26 +1575,30 @@ window.PV = function (o) {
     },
     count() { return S.els.length; },
     grab,
-    /* touch pinch, done with a transform only while the fingers are down (no re-layout, so nothing can jump); the real zoom is applied once, when they lift */
+    /* touch pinch: the booklet is re-sized live under the fingers. The spot between the fingers is remembered as (page, fraction across, fraction down) and
+       put back with plain layout arithmetic every frame (no measuring of tilted rectangles), so it cannot drift or jump. */
     pinchBegin(cx, cy) {
-      if (!S.doc) return; const r = area.getBoundingClientRect(), hr = host.getBoundingClientRect(), kx = hr.width ? host.offsetWidth / hr.width : 1, ky = hr.height ? host.offsetHeight / hr.height : 1;
-      S.pz = { z0: S.zoom, g: grab(cx - r.left, cy - r.top), cx0: cx, cy0: cy, cx, cy, s: 1, kx, ky };
-      host.style.transformOrigin = ((cx - hr.left) * kx) + 'px ' + ((cy - hr.top) * ky) + 'px'; host.style.willChange = 'transform';
+      if (!S.doc) return; const r = area.getBoundingClientRect(), kx = r.width ? area.clientWidth / r.width : 1, ky = r.height ? area.clientHeight / r.height : 1;
+      const lx = (cx - r.left) * kx - area.clientLeft, ly = (cy - r.top) * ky - area.clientTop;
+      const cX = area.scrollLeft + lx, cY = area.scrollTop + ly; let ai = -1, last = -1;
+      for (let i = 0; i < S.els.length; i++) { if (!shown(i)) continue; last = i; if (pgTop(i) + S.els[i].offsetHeight + GAP / 2 > cY) { ai = i; break; } }
+      if (ai < 0) ai = last; if (ai < 0) return; const el = S.els[ai];
+      S.pz = { z0: S.zoom, z: S.zoom, ai, fx: el.offsetWidth ? (cX - pgLeft(ai)) / el.offsetWidth : .5, fy: el.offsetHeight ? (cY - pgTop(ai)) / el.offsetHeight : 0, kx, ky, r, lx: lx, ly: ly, rt: 0 };
       { const H = document.documentElement; if (H.classList.contains('ll-flat')) H.classList.add('ll-zooming'); }
     },
     pinchMove(ratio, cx, cy) {
       const p = S.pz; if (!p) return;
-      const z = Math.min(Math.max(p.z0 * ratio, o.minZoom || 1), o.maxZoom || 5); p.s = z / p.z0; p.cx = cx; p.cy = cy;
-      host.style.transform = 'translate(' + ((cx - p.cx0) * p.kx) + 'px,' + ((cy - p.cy0) * p.ky) + 'px) scale(' + p.s + ')';
+      const want = Math.min(Math.max(p.z0 * Math.pow(ratio, .85), o.minZoom || 1), o.maxZoom || 5);
+      const z = Math.min(Math.max(want, p.z / 1.06), p.z * 1.06);   /* never change by more than a few per cent in one frame, so a fast pinch stays steady */
+      p.lx = (cx - p.r.left) * p.kx - area.clientLeft; p.ly = (cy - p.r.top) * p.ky - area.clientTop;
+      if (Math.abs(z - p.z) > .0004) { p.z = z; S.zoom = z; layout(true); }
+      anchor(p);
       S.hold = performance.now() + 900;
+      const now = performance.now(); if (now - p.rt > 140) { p.rt = now; render(); }   /* keep drawing the pages coming into view, so nothing shows black */
     },
     pinchEnd() {
       const p = S.pz; if (!p) return; S.pz = null;
-      host.style.transform = ''; host.style.transformOrigin = ''; host.style.willChange = '';
-      const r = area.getBoundingClientRect(), z = p.z0 * p.s;
-      if (Math.abs(p.s - 1) > .002 || Math.abs(p.cx - p.cx0) + Math.abs(p.cy - p.cy0) > 1) {
-        S.zoom = z; layout(); if (p.g) { p.g.ax = p.cx - r.left; p.g.ay = p.cy - r.top; put(p.g); S.pin = p.g; } render();
-      }
+      layout(); anchor(p); render();
       S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
       setTimeout(() => document.documentElement.classList.remove('ll-zooming'), 300);
     },
