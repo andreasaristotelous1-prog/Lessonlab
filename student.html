@@ -1911,6 +1911,29 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
       }, { passive: false });
       el.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
     })(scrollArea);
+    /* tilted screen on a touch tablet: finger-scroll the booklet ourselves (the browser's own scrolling can stall inside the tilted, scaled page) */
+    (function (el) {
+      const coarse = window.matchMedia('(pointer: coarse)');
+      let on = false, lx = 0, ly = 0, vx = 0, vy = 0, lt = 0, raf = 0;
+      const flat = () => coarse.matches && document.documentElement.classList.contains('ll-flat');
+      const k = () => { const r = el.getBoundingClientRect(); return { x: r.width ? el.clientWidth / r.width : 1, y: r.height ? el.clientHeight / r.height : 1 }; };
+      el.addEventListener('touchstart', (e) => { cancelAnimationFrame(raf); on = false; if (e.touches.length === 1 && flat()) { on = true; lx = e.touches[0].clientX; ly = e.touches[0].clientY; vx = vy = 0; lt = performance.now(); } }, { passive: true });
+      el.addEventListener('touchmove', (e) => {
+        if (!on) return; if (e.touches.length !== 1) { on = false; return; }
+        const t = e.touches[0], c = k(), now = performance.now(), dt = Math.max(1, now - lt);
+        const dx = (lx - t.clientX) * c.x, dy = (ly - t.clientY) * c.y; lx = t.clientX; ly = t.clientY; lt = now;
+        vx = dx / dt; vy = dy / dt; el.scrollLeft += dx; el.scrollTop += dy;
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
+      const end = (e) => {
+        if (!on || (e.touches && e.touches.length)) return; on = false;
+        if (performance.now() - lt > 80) return;
+        let prev = performance.now();
+        const step = (now) => { const dt = now - prev; prev = now; el.scrollLeft += vx * dt; el.scrollTop += vy * dt; vx *= Math.pow(0.0025, dt / 1000); vy *= Math.pow(0.0025, dt / 1000); if (Math.abs(vx) > .02 || Math.abs(vy) > .02) raf = requestAnimationFrame(step); };
+        raf = requestAnimationFrame(step);
+      };
+      el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', () => { on = false; }, { passive: true });
+    })(scrollArea);
     LB.attach(scrollArea, () => (window.__cpOn && window.__cpOn()) || (isSoloWork && labReveal));   // red text can only be revealed in Solo mode
     scrollArea.addEventListener('dblclick', (e) => { if (zoom > 1.05) window.resetZoom(); else setZoom(2.2, e.clientX, e.clientY, true); });
 
@@ -4333,6 +4356,27 @@ window.LLDSSize = function (pop) {
   ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((t) => document.addEventListener(t, grab, { passive: true }));
   addEventListener('focus', grab); addEventListener('pageshow', grab);
   setInterval(grab, 20000); grab();
+})();
+</script>
+<script>
+/* pop-outs never run off the screen edge: after any pop-out opens, moves or resizes, nudge it back inside (works on tilted screens too) */
+(function () {
+  var SEL = '.rail-pop, .s-pop, [id$="-pop"], [id$="-pop2"], [id$="pop"]', M = 8, q = 0;
+  function fix(p) {
+    try {
+      if (p.hidden || !p.offsetWidth || getComputedStyle(p).position !== 'fixed') return;
+      var r = p.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight; if (!r.width || !r.height) return;
+      var kx = p.offsetWidth / r.width, ky = p.offsetHeight / r.height, cs = getComputedStyle(p);
+      if (r.height > H - 2 * M) { p.style.maxHeight = Math.floor((H - 2 * M) * ky) + 'px'; p.style.overflowY = 'auto'; r = p.getBoundingClientRect(); }
+      var dx = r.right > W - M ? (W - M) - r.right : (r.left < M ? M - r.left : 0), dy = r.bottom > H - M ? (H - M) - r.bottom : (r.top < M ? M - r.top : 0);
+      if (Math.abs(dx) > .5 && cs.left !== 'auto') p.style.left = (parseFloat(cs.left) + dx * kx) + 'px';
+      if (Math.abs(dy) > .5 && cs.top !== 'auto') p.style.top = (parseFloat(cs.top) + dy * ky) + 'px';
+    } catch (_) {}
+  }
+  function all() { q = 0; document.querySelectorAll(SEL).forEach(fix); }
+  function soon() { if (!q) q = requestAnimationFrame(all); }
+  new MutationObserver(soon).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'], childList: true });
+  window.addEventListener('resize', soon); window.addEventListener('orientationchange', soon);
 })();
 </script>
 </body>
