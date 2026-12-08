@@ -1534,7 +1534,7 @@ window.PV = function (o) {
   area.addEventListener('scroll', () => {
     if (S.raf) return; S.raf = requestAnimationFrame(() => {
       S.raf = 0; if (!S.doc) return; render();
-      if (!S.lock) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
+      if (!S.lock && performance.now() >= (S.hold || 0)) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
     });
   }, { passive: true });
   new ResizeObserver(() => {
@@ -1563,6 +1563,7 @@ window.PV = function (o) {
       // pin the exact spot of the page that is under the pointer / fingers, and put it back under them after resizing.
       const g = grab(ax, ay);
       { const H = document.documentElement; if (H.classList.contains('ll-flat')) { H.classList.add('ll-zooming'); clearTimeout(S.zf); S.zf = setTimeout(() => H.classList.remove('ll-zooming'), 380); } }   // tilted screen: pause the glow filter and the tilt animation while zooming so it stays smooth
+      S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
       S.zoom = z; layout(!!live); put(g); S.pin = g;
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = S.pin ? grab(S.pin.ax, S.pin.ay) : null; layout(); if (g2) put(g2); render(); }, 160);
     },
@@ -1573,6 +1574,7 @@ window.PV = function (o) {
       z = Math.min(Math.max(z, o.minZoom || 1), o.maxZoom || 5); if (!S.doc || !g) return;
       const r = area.getBoundingClientRect();
       { const H = document.documentElement; if (H.classList.contains('ll-flat')) { H.classList.add('ll-zooming'); clearTimeout(S.zf); S.zf = setTimeout(() => H.classList.remove('ll-zooming'), 380); } }
+      S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);   /* zooming must never turn the page: the page number is only re-read once the pinch has settled */
       if (Math.abs(z - S.zoom) > .0005) { S.zoom = z; layout(true); }
       g.ax = cx - r.left; g.ay = cy - r.top; put(g); S.pin = g;
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = grab(g.ax, g.ay); layout(); if (g2) put(g2); render(); }, 160);
