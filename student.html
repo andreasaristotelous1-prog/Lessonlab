@@ -1300,6 +1300,48 @@ window.LB = (function () {
     ctx.restore();
   }
 
+
+  /* TRUE / FALSE answers: the cover boxes must all be the same length, so the width of a box never gives the answer away.
+     Text positions come from the PDF itself (read once per page); the covers are widened to the size of the longest one. */
+  const TFC = new WeakMap(), TFW = new Set();
+  function tfItems(page) {
+    const doc = window.__lbDoc; if (!doc || !doc.getPage) return null;
+    let m = TFC.get(doc); if (!m) { m = new Map(); TFC.set(doc, m); }
+    if (m.has(page)) { const v = m.get(page); return Array.isArray(v) ? v : null; }
+    m.set(page, 0);
+    doc.getPage(page).then((p) => { const vp = p.getViewport({ scale: 1 }); return p.getTextContent().then((tc) => {
+      const items = []; tc.items.forEach((it) => { const t = (it.str || '').trim(); if (!it.transform || !/^(true|false)(\b|$)/i.test(t)) return;
+        const T = it.transform, h = Math.abs(it.height || 10), w = Math.abs(it.width || 0); if (!w) return;
+        items.push({ t: /^(true|false)\s*[.!]?$/i.test(t) ? t.replace(/[.!\s]/g, '').toLowerCase() : 'long', cx: (T[4] + w / 2) / vp.width, cy: 1 - (T[5] + h * .35) / vp.height, w: w / vp.width }); });
+      m.set(page, items); if (items.length) window.dispatchEvent(new CustomEvent('ll-tf', { detail: { page } }));
+    }); }).catch(() => m.set(page, []));
+    return null;
+  }
+  function tfEqual(boxes, items) {
+    const out = boxes.map((b) => Object.assign({}, b)), tf = []; items = items || [];
+    items.forEach((it) => { const lx = it.cx - it.w / 2 + .004, b = out.find((q) => !q.__t && lx >= q.x - .004 && lx <= q.x + q.w && it.cy >= q.y && it.cy <= q.y + q.h); if (b) { b.__t = it.t; tf.push(b); } });
+    if (tf.length < 1) {   /* the PDF's text could not be read: treat short answers that start at the same place down a page as one True/False column */
+      const grp = []; out.filter((b) => b.w <= .14 && b.h <= .045).forEach((b) => { const g = grp.find((q) => Math.abs(q[0].x - b.x) < .012); if (g) g.push(b); else grp.push([b]); });
+      grp.forEach((g) => { if (g.length >= 2) g.forEach((b) => tf.push(b)); });
+      if (tf.length < 2) return boxes;
+    }
+    const target = Math.max.apply(null, tf.map((b) => (b.__t === 'true' ? b.w * 1.3 : b.w)));
+    tf.forEach((b) => {
+      let w = Math.min(target, 1 - b.x - .004);
+      out.forEach((o) => { if (o !== b && o.x > b.x + b.w * .5 && o.y < b.y + b.h && o.y + o.h > b.y) w = Math.min(w, o.x - b.x - .004); });   // never run over other red text beside it
+      if (w > b.w) b.w = w;
+    });
+    /* same height too, centred on each answer's own line */
+    const mh = Math.max.apply(null, tf.map((b) => b.h));
+    tf.forEach((b) => { if (b.h < mh) { const cy = b.y + b.h / 2; b.h = mh; b.y = Math.max(0, Math.min(1 - mh, cy - mh / 2)); } });
+    return out;
+  }
+  window.addEventListener('ll-tf', (e) => {
+    const pg = e.detail && e.detail.page;
+    TFW.forEach((cv) => { const st = states.get(cv); if (!st || st.page !== pg || st.tf) return; st.tf = 1;
+      const nb = tfEqual(st.orig, tfItems(pg)); if (nb === st.orig) return;
+      const ctx = cv.getContext('2d'); ctx.drawImage(st.clean, 0, 0); st.boxes = nb; nb.forEach((b) => { if (!isRev(st.page, b)) blurBox(ctx, st.clean, b, cv.width, cv.height); }); });
+  });
   return {
     reset() { revealed.clear(); boxCache.clear(); },
     /* call right after a page has been drawn onto cv */
@@ -1312,9 +1354,9 @@ window.LB = (function () {
         const ck = gen + ':' + page; let hit = boxCache.get(ck);
         /* keep the boxes steady while zooming, but redo them if the first look was at a small size (analysis reads up to 1100 px wide) */
         if (!hit || (hit.w < 1000 && cv.width > hit.w * 1.2)) { hit = { boxes: analyse(cv), w: cv.width }; boxCache.set(ck, hit); }
-        const boxes = hit.boxes;
+        const ti = tfItems(page), boxes = tfEqual(hit.boxes, ti);
         const ctx = cv.getContext('2d');
-        states.set(cv, { page, clean, boxes });
+        states.set(cv, { page, clean, boxes, orig: hit.boxes, tf: ti ? 1 : 0 }); TFW.add(cv);
         boxes.forEach((b) => { if (!isRev(page, b)) blurBox(ctx, clean, b, cv.width, cv.height); });
       } catch (e) { console.warn('labbook', e); }
     },
@@ -1373,6 +1415,7 @@ window.PV = function (o) {
   const S = { doc: null, gen: 0, sizes: [], els: [], zoom: 1, cur: 1, lock: null, raf: 0, zt: 0, token: new Map(), q: Promise.resolve() };
   host.classList.add('pv-host');
   const dpr = () => Math.min(window.devicePixelRatio || 1, o.dprCap || 2);
+  const ky = () => 1;   /* flat-tablet view: pages are drawn this much taller, so they look right from an angle */
   const fitW = () => { const cs = getComputedStyle(area); return Math.max(160, area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (o.side || 0) * 2); };
   const top = (i) => S.els[i].getBoundingClientRect().top - area.getBoundingClientRect().top;
   const shown = (i) => !S.lock || S.lock === i + 1;
@@ -1396,7 +1439,7 @@ window.PV = function (o) {
     S.els.forEach((el, i) => {
       el.style.display = shown(i) ? '' : 'none';
       if (vis && !vis.has(i)) return;
-      el.style.width = w + 'px'; el.style.height = Math.round(w * S.sizes[i][1] / S.sizes[i][0]) + 'px';
+      el.style.width = w + 'px'; el.style.height = Math.round(w * S.sizes[i][1] / S.sizes[i][0] * ky()) + 'px';
     });
     area.classList.toggle('zoomed', S.zoom > 1.001);
     o.onZoom && o.onZoom(S.zoom);
@@ -1416,8 +1459,10 @@ window.PV = function (o) {
     if (!g || !S.els[g.ai]) return; const ar = area.getBoundingClientRect();
     for (let n = 0; n < 2; n++) {   // twice: moving one scroll axis can nudge the other
       const rr = S.els[g.ai].getBoundingClientRect();
-      area.scrollLeft += (rr.left + g.fx * rr.width) - (ar.left + g.ax);
-      area.scrollTop += (rr.top + g.fy * rr.height) - (ar.top + g.ay);
+      // tilted ("flat tablet") screens are shrunk and in perspective: a screen pixel is more than one scroll pixel, so convert before scrolling
+      const kx = ar.width ? area.clientWidth / ar.width : 1, ky = ar.height ? area.clientHeight / ar.height : 1;
+      area.scrollLeft += ((rr.left + g.fx * rr.width) - (ar.left + g.ax)) * kx;
+      area.scrollTop += ((rr.top + g.fy * rr.height) - (ar.top + g.ay)) * ky;
     }
   }
   function pageAtLine() {
@@ -1427,19 +1472,19 @@ window.PV = function (o) {
   }
   function draw(i) {
     const el = S.els[i], cv = el.firstChild, w = parseFloat(el.style.width), want = Math.min(w * dpr(), o.maxW || 3600);
-    const key = Math.round(want); if (cv.dataset.k === String(key)) return;
+    const key = Math.round(want) + '|' + ky(); if (cv.dataset.k === String(key)) return;
     const tok = (S.token.get(i) || 0) + 1; S.token.set(i, tok); cv.dataset.k = String(key);
     const gen = S.gen;
     S.q = S.q.then(async () => {
       if (gen !== S.gen || S.token.get(i) !== tok || !shown(i)) return;
       const page = await S.doc.getPage(i + 1);
-      let sc = want / S.sizes[i][0]; const px = S.sizes[i][0] * sc * S.sizes[i][1] * sc, cap = Math.min(o.maxPixels || 22e6, 14e6); if (px > cap) sc *= Math.sqrt(cap / px);
+      const K = ky(); let sc = want / S.sizes[i][0]; const px = S.sizes[i][0] * sc * S.sizes[i][1] * sc * K * K, cap = Math.min(o.maxPixels || 22e6, 14e6); if (px > cap) sc *= Math.sqrt(cap / px);
       /* Some laptops can't allocate a big canvas (low memory / software graphics): the page then stayed blank, so zooming seemed to "skip" pages.
          Try again smaller instead of giving up. */
       let off = null, vp = null, done = false;
       for (let tries = 0; tries < 3 && !done; tries++) {
         try {
-          vp = page.getViewport({ scale: sc }); off = document.createElement('canvas');
+          vp = page.getViewport({ scale: sc * K }); off = document.createElement('canvas');
           off.width = Math.max(1, Math.floor(vp.width)); off.height = Math.max(1, Math.floor(vp.height));
           const g = off.getContext('2d'); if (!g) throw new Error('canvas');
           await page.render({ canvasContext: g, viewport: vp }).promise; done = true;
@@ -1448,7 +1493,7 @@ window.PV = function (o) {
       if (!done) throw new Error('page ' + (i + 1));
       try { await window.__stripPageNums(page, vp, off); } catch (_) {}
       if (gen !== S.gen || S.token.get(i) !== tok) { off.width = off.height = 0; return; }
-      cv.width = off.width; cv.height = off.height; cv.getContext('2d').drawImage(off, 0, 0);
+      cv.width = Math.max(1, Math.round(off.width / K)); cv.height = off.height; cv.getContext('2d').drawImage(off, 0, 0, cv.width, cv.height);
       off.width = off.height = 0;   /* hand the temporary canvas's memory back straight away */
       o.afterRender && o.afterRender(cv, i + 1, gen);
     }).catch(() => { cv.dataset.k = ''; clearTimeout(S.retry); S.retry = setTimeout(render, 800); });   /* a page that failed is tried again shortly */
@@ -1473,11 +1518,16 @@ window.PV = function (o) {
       if (!S.lock) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
     });
   }, { passive: true });
-  new ResizeObserver(() => { if (!S.doc || area.clientWidth < 80) return; clearTimeout(S.rt); S.rt = setTimeout(() => { layout(); render(); }, 120); }).observe(area);
+  new ResizeObserver(() => {
+    if (!S.doc || area.clientWidth < 80) return;
+    // the scroll bars appearing / disappearing while zooming resizes the viewer: re-lay the pages out, but keep the spot being looked at fixed (otherwise the view jumps by several pages)
+    const keep = (S.pin && S.pin.ax != null) ? { ax: S.pin.ax, ay: S.pin.ay } : { ax: area.clientWidth / 2, ay: area.clientHeight * .33 };
+    clearTimeout(S.rt); S.rt = setTimeout(() => { const g2 = grab(keep.ax, keep.ay); layout(); if (g2) put(g2); render(); }, 120);
+  }).observe(area);
 
   return {
     get zoom() { return S.zoom; }, get cur() { return S.cur; }, get doc() { return S.doc; },
-    async setDoc(doc, start) {
+    async setDoc(doc, start) { window.__lbDoc = doc;
       const g = ++S.gen; S.doc = doc; S.sizes = []; S.els = []; S.token.clear(); host.innerHTML = '';
       for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); if (g !== S.gen) return; const v = p.getViewport({ scale: 1 }); S.sizes.push([v.width, v.height]); }
       S.els = S.sizes.map(() => { const d = document.createElement('div'); d.className = 'pv-page'; d.style.marginBottom = GAP + 'px'; d.appendChild(document.createElement('canvas')); host.appendChild(d); return d; });
@@ -1485,12 +1535,14 @@ window.PV = function (o) {
     },
     clear() { S.gen++; S.doc = null; S.els = []; S.sizes = []; host.innerHTML = ''; S.zoom = 1; S.lock = null; layout(); },
     goTo, render, layout,
+    restretch() { if (!S.doc) return; const g = grab(area.clientWidth / 2, area.clientHeight * .4); S.els.forEach((el) => { el.firstChild.dataset.k = ''; }); layout(); put(g); render(); },
     setLock(n) { S.lock = n || null; layout(); if (S.lock) { S.cur = S.lock; area.scrollTop = 0; } render(); },
     setZoom(z, cx, cy, live) {
       z = Math.min(Math.max(z, o.minZoom || 1), o.maxZoom || 5); if (!S.doc || Math.abs(z - S.zoom) < .001) return;
       const r = area.getBoundingClientRect(), ax = (cx == null ? r.left + r.width / 2 : cx) - r.left, ay = (cy == null ? r.top + r.height / 2 : cy) - r.top;
       // pin the exact spot of the page that is under the pointer / fingers, and put it back under them after resizing.
       const g = grab(ax, ay);
+      { const H = document.documentElement; if (H.classList.contains('ll-flat')) { H.classList.add('ll-zooming'); clearTimeout(S.zf); S.zf = setTimeout(() => H.classList.remove('ll-zooming'), 380); } }   // tilted screen: pause the glow filter and the tilt animation while zooming so it stays smooth
       S.zoom = z; layout(!!live); put(g); S.pin = g;
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = S.pin ? grab(S.pin.ax, S.pin.ay) : null; layout(); if (g2) put(g2); render(); }, 160);
     },
@@ -1526,7 +1578,17 @@ window.PV = function (o) {
 })();
 
 </script>
-<style>html{color-scheme:dark;fill:rgb(235,235,235)} svg.lle,.logo,.emoji svg,.pt-c,.pt-big,.pt-legend i{fill:#000}</style>
+<style>html{color-scheme:dark;fill:rgb(235,235,235)} svg.lle,.logo,.emoji svg,.pt-c,.pt-big,.pt-legend i{fill:#000}
+/* Completed list and single completed diagnostic are full-screen pages with the cross top right */
+html #dg-ov .llp-head:not(#z) { padding-right: 60px; margin-top: 4px;}
+html #dg-ov .dg-card #dg-hide.xclose:not(#z), html #dg-ov .dg-card #dg-x.xclose:not(#z) { position: absolute !important; top: 14px !important; right: 18px !important; left: auto !important; width: 44px !important; height: 44px !important; background: rgba(0,0,0,0.25) !important; box-shadow: none !important; color: rgb(255,226,231) !important; z-index: 6;}
+html #dg-ov .dg-card #dg-hide.xclose:hover:not(#z), html #dg-ov .dg-card #dg-x.xclose:hover:not(#z) { background: rgb(158,60,76) !important; color: #fff !important; transform: scale(1.1);}
+
+/* tilted screen: while the booklet is being zoomed, drop the expensive screen-glow filter and tilt animation so pinching stays smooth */
+html.ll-flat.ll-zooming #ll-glow:not(#z):not(#y) { display: none !important;}
+html.ll-flat.ll-zooming body:not(#z) { transition: none !important; will-change: transform;}
+html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;}
+</style>
 </head>
 <body>
 
@@ -1743,6 +1805,7 @@ window.PV = function (o) {
       onZoom: (z) => { zoom = z; zoomDisplay.textContent = `${Math.round(z * 100)}%`; },
       afterRender: (cv, n, g) => { document.body.classList.remove('ll-loading'); LB.process(cv, n, g); }
     });
+    window.__pvRestretch = () => { try { pv.restretch(); } catch (_) {} };
     // Teacher leading: the class sees the teacher's page only. Solo work: the whole booklet scrolls.
     function applyMode() {
       if (!pdfDoc || pv.doc !== pdfDoc) return;
@@ -1780,10 +1843,16 @@ window.PV = function (o) {
     const zNow = () => (zTgt != null ? zTgt : pv.zoom);
     window.zoomBy = (f) => setZoom(zNow() * f, null, null, true);
     window.resetZoom = () => { setZoom(1, null, null, true); scrollArea.scrollLeft = 0; };
-    let zWheelAt = 0;
+    let zWheelAt = 0, zKeyAt = 0;   /* Windows touchpads press and release Ctrl around a pinch: the plain wheel events either side of it must not scroll the booklet */
+    window.addEventListener('keydown', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
+    window.addEventListener('keyup', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
     scrollArea.addEventListener('wheel', (e) => {
-      if (e.ctrlKey) { e.preventDefault(); zWheelAt = performance.now(); setZoom(zNow() * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY, true); }
-      else if (performance.now() - zWheelAt < 300) e.preventDefault();   /* a pinch on a touchpad also sends a little ordinary scrolling: ignore it while zooming, so the page doesn't drift */
+      if (e.ctrlKey) {   // pinch on a Windows / Chrome touchpad arrives as Ctrl + wheel: one smooth, capped step per event
+        e.preventDefault(); zWheelAt = performance.now();
+        const dy = (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY), step = Math.max(-18, Math.min(18, dy));
+        setZoom(zNow() * Math.exp(-step * 0.008), e.clientX, e.clientY, true);
+      }
+      else if (performance.now() - zWheelAt < 750 || performance.now() - zKeyAt < 750) e.preventDefault();   /* a pinch on a touchpad also sends a little ordinary scrolling: ignore it while zooming, so the page doesn't drift */
     }, { passive: false });
 
 
@@ -2139,6 +2208,7 @@ window.PV = function (o) {
           
           function render() {
             if (mode !== 'live') { if (ov.classList.contains('on')) { fab.classList.add('on'); return; } mode = 'live'; lastKey = ''; }
+            ov.classList.remove('dgpop');
             if (!active) { ov.classList.remove('on'); fab.classList.remove('pulse', 'dg-run'); fab.classList.toggle('on', hasHist()); if (hasHist()) fab.innerHTML = ic('doc'); lastKey = ''; return; }
             if (!mineReady) return;   // wait for the student's own saved answers before drawing anything, so the form never flashes up and then changes
             const shown = !!(res && ((reveal && reveal.id === active.id) || !active.open));   // a closed diagnostic always shows the student's answers and marks
@@ -2220,6 +2290,14 @@ window.PV = function (o) {
             } catch (_) { return { mine: null, res: null }; }
           }
           const scoreCache = {};
+          /* Completed diagnostics open as a pop-out beside the rail (same size as the teacher's), not full screen */
+          function dgPlace() {
+            ov.classList.remove('dgpop');   // full screen now
+            const rail = document.getElementById('sr') || document.querySelector('.s-rail'), btn = document.getElementById('sr-dgs') || fab, r = btn.getBoundingClientRect();   /* the visible rail, same +16px gap as the other pop-outs */
+            ov.style.setProperty('--dgl', Math.round((rail ? rail.getBoundingClientRect().right : 70) + 16) + 'px');
+            ov.style.setProperty('--dgt', Math.max(8, Math.round(r.top - 20)) + 'px');
+          }
+          ov.addEventListener('pointerdown', (e) => { if (e.target === ov && ov.classList.contains('dgpop')) ov.classList.remove('on'); });
           async function showList() {
             mode = 'list'; ov.classList.remove('ans');
             const runs = closedRuns();
@@ -2230,27 +2308,32 @@ window.PV = function (o) {
               if (mode !== 'list') return;
               runs.forEach((r, n) => { if (got && got[n]) scoreCache[r.id] = got[n]; });
             }
-            ov.classList.add('on');
-            card.innerHTML = `<div class="dg-label">${SVG_DONE} Completed</div>${closeX}<h2>Completed diagnostics</h2><p class="dg-hint">${runs.length ? '' : 'Nothing here yet.'}</p><div class="dg-list">${runs.map((r) => `<button type="button" class="dg-li" data-id="${esc(r.id)}"><b>${esc(r.title)}</b><span data-s="${esc(r.id)}">${esc(scoreCache[r.id] || '') || '&nbsp;'}</span></button>`).join('')}</div>`;
+            dgPlace(); ov.classList.add('on');
+            const CHK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', fmtD = (t) => t ? new Date(+t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+            card.innerHTML = `${closeX}<div class="llp-head"><h3>Completed</h3><span class="llp-fill"></span><button type="button" class="llp-info" id="dg-info" aria-label="How marking works" title="How marking works">${SVG_INFO}</button></div>${runs.length ? '' : '<div class="llp-empty">Nothing here yet.</div>'}${runs.map((r) => `<div class="llp-item dg-li" role="button" tabindex="0" data-id="${esc(r.id)}"><div><strong><span class="llp-ic">${CHK}</span>${esc(r.title)}</strong><div class="llp-sub"><span data-s="${esc(r.id)}">${esc(scoreCache[r.id] || '') || '&nbsp;'}</span>${fmtD(r.created) ? ' · ' + fmtD(r.created) : ''}</div></div></div>`).join('')}`;
             document.getElementById('dg-hide').onclick = () => ov.classList.remove('on');
-            card.querySelectorAll('.dg-li').forEach((b) => { b.onclick = () => showRun(runs.find((x) => x.id === b.dataset.id)); });
+            document.getElementById('dg-info').onclick = () => { try { window.llEngineShow(); } catch (err) { console.error(err); } };
+            card.querySelectorAll('.dg-li').forEach((b) => { b.onclick = () => showRun(runs.find((x) => x.id === b.dataset.id)); b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
             ov.scrollTop = 0;
             fetchAll().then((got) => { if (mode !== 'list') return; runs.forEach((r, n) => { scoreCache[r.id] = got[n]; const el = card.querySelector(`[data-s="${CSS.escape(r.id)}"]`); if (el && el.textContent !== got[n]) el.textContent = got[n]; }); }).catch(() => {});
           }
           async function showRun(r) {
             if (!r) return;
             const { mine: m, res: rs } = r.hist ? await myResult(r.id) : { mine, res };
-            mode = 'run'; ov.classList.remove('ans'); ov.classList.add('on');
+            mode = 'run'; ov.classList.remove('ans'); dgPlace(); ov.classList.add('on');
             const ans = m ? arr(m.a) : [];
-            let h = `<div class="dg-label">${SVG_DONE} Completed</div>${backX}<h2>${esc(r.title)}</h2>`;
+            let h = `<div class="dg-label">${SVG_DONE} Completed</div>${backX}${closeX.replace('id="dg-hide"', 'id="dg-x"')}<h2>${esc(r.title)}</h2>`;
             if (!m) h += '<p class="dg-hint">You did not hand in this diagnostic.</p>';
             else if (!rs) h += '<div class="dg-wait">Your answers are handed in. They have not been marked yet.</div>';
             else h += `<div class="dg-score"><b>${rs.s} / ${rs.t}</b><span>${Math.round(rs.s / (rs.t || 1) * 100)}%</span></div>${resultQs(r, ans, rs)}`;
             card.innerHTML = h;
             document.getElementById('dg-hide').onclick = () => showList();
+            document.getElementById('dg-x').onclick = () => ov.classList.remove('on');
             ov.scrollTop = 0; card.scrollTop = 0;
           }
-          fab.addEventListener('click', () => { if (popEl) popClose(); else popOpen(); });
+          /* one tap goes straight to the live diagnostic; with none live it opens the Completed list (which has the how-marking-works button) */
+          fab.addEventListener('click', () => { popClose(); if (active && active.open) { mode = 'live'; lastKey = ''; ov.classList.add('on'); render(); } else showList(); });
+          window.llDg = { live: () => { popClose(); if (active && active.open) { mode = 'live'; lastKey = ''; ov.classList.add('on'); render(); } }, done: () => { popClose(); showList(); } };   /* the rail's Live and Completed buttons */
           onValue(ref(db, `${base}/diagHist`), (sn) => { histS = sn.val() || {}; render(); });
 
           onValue(ref(db, `${base}/diag/reveal`), (s) => { reveal = s.val(); render(); });
@@ -2333,6 +2416,7 @@ window.PV = function (o) {
         onValue(ref(db, `${base}/session/labReveal`), (snap) => { labReveal = !!snap.val(); document.documentElement.dataset.reveal = labReveal ? '1' : '0'; });
 
         // Solo Mode Listener
+        { let flatSeen = null; onValue(ref(db, `${base}/session/flatMode`), (sn) => { const rv = sn.val(), v = rv === true || rv === 'on' ? 'on' : rv === 'choice' ? 'choice' : 'off'; window.__flatClass = v; if (flatSeen !== null && flatSeen !== v && window.__flatClassChanged) window.__flatClassChanged(); else if (window.__flatApply) window.__flatApply(); flatSeen = v; }, () => {}); }
         onValue(ref(db, `${base}/session/soloWork`), (snap) => {
           const wasPaused = !isSoloWork; isSoloWork = !!snap.val();
           soloKnown = true; pauseSync();
@@ -2596,8 +2680,42 @@ window.PV = function (o) {
 </script>
 <script>
 (function () {
-  const ov = document.createElement('div'); ov.id = 'pause-ov'; ov.innerHTML = '<div class="pz"><i></i><i></i></div>'; ov.setAttribute('aria-label', 'Paused by your teacher');
+  const ov = document.createElement('div'); ov.id = 'pause-ov'; ov.innerHTML = '<div class="pz-name" aria-hidden="true"></div><div class="pz"><i></i><i></i></div>'; ov.setAttribute('aria-label', 'Paused by your teacher');
   document.body.appendChild(ov);
+  /* while paused the student's own name is written out, stroke by stroke in Georgia, again and again, in a new deep colour each time */
+  { const pn = ov.querySelector('.pz-name'), COL = ['#E0245E', '#3B6CFF', '#12A150', '#8B3DFF', '#F26B0F', '#0A9396', '#D4147A', '#C8102E'];
+    let was = false, ci = Math.floor(Math.random() * COL.length), timer = 0, cvx = null, logo = null;
+    const NS = 'http://www.w3.org/2000/svg', FF = '"LL Quicksand", Quicksand, system-ui, sans-serif';
+    const write = () => {
+      clearTimeout(timer); if (!ov.classList.contains('on')) return;
+      const name = (((document.getElementById('my-name') || {}).textContent) || localStorage.getItem('cf_student_name') || '').trim(); if (!name) return;
+      const col = COL[ci++ % COL.length]; cvx = cvx || document.createElement('canvas').getContext('2d');
+      const fs0 = 100; cvx.font = '700 ' + fs0 + 'px ' + FF;
+      const chars = Array.from(name), adv = chars.map((c, i) => cvx.measureText(c).width * .88 * ((c !== c.toLowerCase() && c === c.toUpperCase() && chars[i + 1] && chars[i + 1] !== chars[i + 1].toUpperCase()) ? .93 : 1)), tot = adv.reduce((t, v) => t + v, 0);
+      const fs = Math.max(44, Math.min(150, fs0 * Math.min(innerWidth * .78, 1400) / Math.max(tot, 1))), k = fs / fs0, W = tot * k + fs * .5, H = fs * 1.7;
+      const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.style.setProperty('--pc', col); svg.style.overflow = 'visible';
+      let x = fs * .25, t = 0; const STEP = .5, DUR = .95;
+      chars.forEach((c, i) => {
+        const w = adv[i] * k;
+        if (c.trim()) {
+          const tx = document.createElementNS(NS, 'text'); tx.setAttribute('x', x); tx.setAttribute('y', fs * 1.08); tx.textContent = c;
+          tx.setAttribute('font-family', FF); tx.setAttribute('font-style', 'normal'); tx.setAttribute('font-weight', '700'); tx.setAttribute('font-size', fs);
+          const d = Math.ceil(fs * 6.5); tx.style.setProperty('--d', d); tx.style.setProperty('--dl', t.toFixed(2) + 's'); tx.style.setProperty('--fd', (t + DUR * .8).toFixed(2) + 's'); svg.appendChild(tx);
+          t += STEP;
+        } else t += STEP * .6;
+        x += w;
+      });
+      /* a flourish under the name, drawn last */
+      const y0 = fs * 1.34, x0 = fs * .15, x1 = W - fs * .15, fl = document.createElementNS(NS, 'path');
+      fl.setAttribute('d', 'M' + x0 + ' ' + y0 + ' C ' + (x0 + (x1 - x0) * .25) + ' ' + (y0 + fs * .2) + ', ' + (x0 + (x1 - x0) * .55) + ' ' + (y0 - fs * .1) + ', ' + x1 + ' ' + (y0 + fs * .05) + ' S ' + (x1 - fs * .6) + ' ' + (y0 + fs * .28) + ', ' + (x1 - fs * 1.5) + ' ' + (y0 + fs * .08));
+      fl.setAttribute('class', 'pz-fl'); fl.style.setProperty('--dl', (t + .1).toFixed(2) + 's'); svg.appendChild(fl);
+      pn.classList.remove('out'); pn.innerHTML = ''; pn.appendChild(svg);
+      const L = fl.getTotalLength ? fl.getTotalLength() : 600; fl.style.setProperty('--d', Math.ceil(L) + 2);
+    };
+    const sync = () => { const on = ov.classList.contains('on');
+      if (on && !logo) { const src = document.querySelector('.float-brand .brand-wrap'); if (src) { logo = document.createElement('div'); logo.className = 'pz-logo'; logo.appendChild(src.cloneNode(true)); ov.insertBefore(logo, ov.firstChild); } }
+      if (on && !was) write(); if (!on) { clearTimeout(timer); pn.innerHTML = ''; } was = on; };
+    new MutationObserver(sync).observe(ov, { attributes: true, attributeFilter: ['class'] }); sync(); }
   if (window.pauseSync) window.pauseSync();
 })();
 </script>
@@ -2717,7 +2835,7 @@ window.PV = function (o) {
   if (window.llEngineShow) return;
   const DOC = "<meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>Lessonlab Marking Engine</title>\n<meta name=\"claude:viewport-fit-sides\" content=\"cover\">\n\n<style>\n/* one chart: tidy up, route by question type, three markers, one shared dictionary, teacher's last word */\n:root{--bg2:rgb(20,20,20);--g1:rgba(110,88,168,0.55);--g2:rgba(47,97,152,0.45);--g3:rgba(109,76,147,0.42);--g4:rgba(10,90,77,0.42);--g5:rgba(105,51,59,0.35);--fg:rgb(206,202,234);--muted:rgb(158,154,188);--accent:rgb(169,153,255);--tile:rgba(20,20,20,0.42);--tile-line:rgba(20,20,20,0.95);--ib:rgba(20,20,20,0.9);--shadow:rgba(191,175,250,0.2);\n--num:rgba(205,238,220,.78);--sho:rgba(33,50,71,0.82);--lon:rgba(56,47,77,0.88);--out:rgba(19,43,33,0.72);--warn:rgba(46,33,0,0.8);--bad:rgba(68,37,40,0.82);--hub:rgba(42,37,55,0.7);--ink:rgb(187,184,212)}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg2:#14112a;--g1:rgba(130,100,230,.5);--g2:rgba(60,120,200,.42);--g3:rgba(150,90,200,.38);--g4:rgba(40,150,140,.36);--g5:rgba(200,90,120,.28);--fg:#ece9ff;--muted:#b3aed6;--accent:#b5a6ff;--tile:rgba(255,255,255,.09);--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--shadow:rgba(0,0,0,.45);--num:rgba(70,150,110,.28);--sho:rgba(80,120,200,.3);--lon:rgba(130,100,220,.32);--out:rgba(70,160,120,.24);--warn:rgba(200,160,50,.26);--bad:rgba(210,80,95,.28);--hub:rgba(150,130,230,.16);--ink:#ece9ff;color-scheme:dark}}\n:root[data-theme=\"dark\"]{--bg2:#14112a;--g1:rgba(130,100,230,.5);--g2:rgba(60,120,200,.42);--g3:rgba(150,90,200,.38);--g4:rgba(40,150,140,.36);--g5:rgba(200,90,120,.28);--fg:#ece9ff;--muted:#b3aed6;--accent:#b5a6ff;--tile:rgba(255,255,255,.09);--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--shadow:rgba(0,0,0,.45);--num:rgba(70,150,110,.28);--sho:rgba(80,120,200,.3);--lon:rgba(130,100,220,.32);--out:rgba(70,160,120,.24);--warn:rgba(200,160,50,.26);--bad:rgba(210,80,95,.28);--hub:rgba(150,130,230,.16);--ink:#ece9ff;color-scheme:dark}\n*{box-sizing:border-box}\nbody{margin:0;background:radial-gradient(520px 420px at 6% 34%,var(--g1),transparent 70%),radial-gradient(560px 460px at 36% 62%,var(--g2),transparent 70%),radial-gradient(620px 480px at 70% 30%,var(--g3),transparent 70%),radial-gradient(520px 420px at 96% 72%,var(--g4),transparent 70%),radial-gradient(700px 380px at 50% -6%,var(--g5),transparent 70%),var(--bg2);background-repeat:no-repeat;background-attachment:fixed;color:var(--fg);font:400 16px/1.5 Arial,Helvetica,sans-serif;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}\nmain{max-width:1040px;margin:0 auto}\nh1{font-size:clamp(1.7rem,4vw,2.3rem);line-height:1.1;margin:0 0 6px;text-wrap:balance}\np{margin:0 0 16px;color:var(--muted);max-width:60ch}\n.scroll{overflow-x:auto;padding-bottom:6px}\nsvg{display:block;width:100%;max-width:800px;min-width:600px;height:auto;aspect-ratio:1/1;color:var(--ink)}\n.tl .b{fill:var(--tile);stroke:var(--tile-line);stroke-width:1.4;filter:url(#sd)}\n.tl .sh{fill:url(#sheen);pointer-events:none}\n.tl.num .b{fill:var(--num)}.tl.sho .b{fill:var(--sho)}.tl.lon .b{fill:var(--lon)}.tl.out .b{fill:var(--out)}.tl.warn .b{fill:var(--warn)}.tl.bad .b{fill:var(--bad)}.tl.hub .b{fill:var(--hub)}\n.ib{fill:var(--ib);stroke:var(--tile-line);stroke-width:1.2}\n.ip{fill:none;stroke:var(--ink);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}\n.t{font-size:14.5px;fill:var(--fg)} .s{font-size:11.5px;fill:var(--muted)} .lb{font-size:11px;fill:var(--muted)}\n.ar{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;opacity:.8} .dsh{stroke-dasharray:6 5}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]) .tl .sh{opacity:.25}}\n:root[data-theme=\"dark\"] .tl .sh{opacity:.25}\n.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}\n.ttl{font-size:30px;font-weight:700;fill:var(--fg)}\n.fr{fill:none;stroke:var(--fg);stroke-opacity:.28;stroke-width:1.5}\n.dv{stroke:var(--fg);stroke-opacity:.16;stroke-width:1}\n.dvd{stroke:var(--fg);stroke-opacity:.4;stroke-width:1.5;stroke-dasharray:6 6;stroke-linecap:round}\n.sl{fill:var(--sl)}.sr2{fill:var(--sr)}\n:root{--sl:rgba(176,150,245,.16);--sr:rgba(110,210,195,.2)}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--sl:rgba(130,100,230,.16);--sr:rgba(40,150,140,.2)}}\n:root[data-theme=\"dark\"]{--sl:rgba(130,100,230,.16);--sr:rgba(40,150,140,.2)}\n.sl{fill:#0a0a0f}.sr2{fill:#bcbcc3}\n.fr{stroke:#8a879c;stroke-opacity:.7}\n.dvd{stroke:#fff;stroke-opacity:1;stroke-width:9;stroke-dasharray:18 12;stroke-linecap:butt}\n.dk{--fg:#f3f1ff;--muted:#bdb9dc;--ink:#e9e6ff;--tile:#3d3d46;--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--hub:#2b2b32;--bad:#3d3d46}\n.dk .tl .sh{opacity:.22}\n.dk .dv{stroke:#fff;stroke-opacity:.2}\n.grp{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.3);stroke-width:1.3}\n.lt{--fg:#241f45;--muted:#5d5880;--ink:#3a3658;--tile:rgba(255,255,255,.95);--tile-line:rgba(90,75,170,.22);--ib:#f1eefb;--out:rgba(205,238,220,.95);--warn:rgba(255,238,190,.95);--bad:rgba(255,215,220,.95)}\n.lt .tl .sh{opacity:.6}\n.lt .dv{stroke:#241f45;stroke-opacity:.16}\n.xa{--ink:#8a879c}\n.xa .ar{opacity:1}\n.tl .sh{display:none}\n.tl .b{filter:none}\n.lt{--tile:#ffffff;--out:#cdeedc;--warn:#ffeebe;--bad:#ffd9de;--tile-line:rgba(90,75,170,.25)}\n.dk{--tile-line:rgba(255,255,255,.14)}\n.dk .ar,.ar.aw{stroke:#ffffff;opacity:1}\n.ar.ab{stroke:#0a0a0f;opacity:1}\n.hd{fill:#5b5088}\n.lt .hd{fill:#ddd6f6}\n.lt .t{fill:#2a2350!important}\n.tl.hub .b{fill:none}\n.t{fill:#ffffff!important}\n.dk{--fg:#ffffff;--muted:#ffffff}\n.ib{fill:#ffffff!important;stroke:none}\n.ip{stroke:#7d68d0!important}\n.dv{stroke:#ffffff!important;stroke-opacity:.35!important}\n.ar,.dk .ar,.ar.aw,.ar.ab{stroke:#8a72e6!important;stroke-width:2.6;opacity:1!important}\n.lt{--bad:#f1d2d2;--warn:#f2e3bd;--out:#cfe5d6}\n.lt .tl.bad .b{stroke:#d3a1a1}\n.lt .tl.warn .b{stroke:#d6bd82}\n.lt .tl.out .b{stroke:#9bc3a7}\n.tl:not(.hub) .b{stroke:none!important}\n.lt{--muted:#2f2a52;--bad:#dcb0b0;--warn:#e1cf9c;--out:#b2d3bd}\nhtml,body{background:transparent!important;margin:0!important;padding:0!important;min-height:0!important}\nmain{max-width:none!important;margin:0!important;padding:0!important}.scroll{overflow:visible!important;padding:0!important;position:relative}\nsvg{max-width:none!important;min-width:0!important;width:100%!important;height:auto}\n.fr{display:none!important}\n.ov{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;transform:translateZ(0)}\n.ov polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}\n.el-glow polyline{stroke:#cbbcff;stroke-opacity:.45;stroke-width:8;stroke-dasharray:16 44;animation:elf 1.05s linear infinite}\n.el-core polyline{stroke:#fff;stroke-width:2.8;stroke-dasharray:16 44;animation:elf 1.05s linear infinite}\n.el-core2 polyline{stroke:#f4efff;stroke-width:1.6;stroke-dasharray:5 25;animation:elf2 .62s linear infinite}\n.ov polyline.rv{animation-direction:reverse}\n@keyframes elf{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}\n@keyframes elf2{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}\n@media (prefers-reduced-motion:reduce){.ov{display:none}}\n:root{color-scheme:light}\}</style>\n<main>\n<h1 class=\"sr\">Lessonlab Marking Engine</h1>\n<div class=\"scroll\"><svg viewBox=\"0 0 800 800\" role=\"img\" aria-label=\"Flow of Long answer marking: tidy the answer, check each mark point for key words, clashes and subject, award marks, with a word dictionary and the teacher's final say.\">\n<defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"8.5\" refY=\"5\" markerWidth=\"10\" markerHeight=\"10\" orient=\"auto-start-reverse\"><path d=\"M1 1.5L9 5 1 8.5z\" fill=\"#8a72e6\"/></marker>\n<linearGradient id=\"sheen\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\".05\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\".25\"/></linearGradient>\n<filter id=\"sd\" x=\"-10%\" y=\"-20%\" width=\"120%\" height=\"150%\"><feDropShadow dx=\"0\" dy=\"5\" stdDeviation=\"7\" flood-color=\"#463296\" flood-opacity=\".18\"/></filter></defs>\n<path class=\"sl\" d=\"M535 2H32A30 30 0 0 0 2 32V768A30 30 0 0 0 32 798H535Z\"/><path class=\"sr2\" d=\"M535 2H768A30 30 0 0 1 798 32V768A30 30 0 0 1 768 798H535Z\"/>\n<rect class=\"fr\" x=\"2\" y=\"2\" width=\"796\" height=\"796\" rx=\"30\"/>\n<g class=\"dk\">\n<g transform=\"translate(30,30) scale(.5625)\"><g transform=\"scale(.6667)\"><rect x=\"4\" y=\"4\" width=\"88\" height=\"88\" rx=\"22\" fill=\"#7d68d0\"/><g transform=\"translate(48 48) scale(2.3) translate(-73.5 -26.5)\"><circle cx=\"70\" cy=\"24\" r=\"6\" fill=\"#efebfc\"/><circle cx=\"79\" cy=\"38\" r=\"4\" fill=\"#efebfc\"/><circle cx=\"76\" cy=\"14\" r=\"3\" fill=\"#efebfc\"/></g></g></g>\n<text class=\"ttl\" x=\"76\" y=\"55\" style=\"font-size:20px;letter-spacing:5px\">MARKING ENGINE</text>\n<rect class=\"grp\" x=\"282\" y=\"88\" width=\"230\" height=\"447\" rx=\"24\"/>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"98\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"98\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 147V116A18 18 0 0 1 310 98H484A18 18 0 0 1 502 116V147Z\"/><g transform=\"translate(306,107)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4\"/></g></g><text class=\"t\" x=\"350\" y=\"128.7\" style=\"font-size:13px\">Key word identification</text><line class=\"dv\" x1=\"292\" y1=\"147\" x2=\"502\" y2=\"147\"/><text class=\"s\" x=\"308\" y=\"168.0\" style=\"font-size:14px\">Each key word must appear</text><text class=\"s\" x=\"308\" y=\"186.9\" style=\"font-size:14px\">in close proximity,</text><text class=\"s\" x=\"308\" y=\"205.8\" style=\"font-size:14px\">within one sentence or</text><text class=\"s\" x=\"308\" y=\"224.7\" style=\"font-size:14px\">two adjacent sentences,</text><text class=\"s\" x=\"308\" y=\"243.6\" style=\"font-size:14px\">and is verified in the</text><text class=\"s\" x=\"308\" y=\"262.5\" style=\"font-size:14px\">dictionary.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"335.5\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"335.5\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 384.5V353.5A18 18 0 0 1 310 335.5H484A18 18 0 0 1 502 353.5V384.5Z\"/><g transform=\"translate(306,344.5)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M4 8h14l-3-3 M20 16H6l3 3\"/></g></g><text class=\"t\" x=\"350\" y=\"366.2\" style=\"font-size:13px\">Absence of contradiction</text><line class=\"dv\" x1=\"292\" y1=\"384.5\" x2=\"502\" y2=\"384.5\"/><text class=\"s\" x=\"308\" y=\"405.5\" style=\"font-size:14px\">The answer must not</text><text class=\"s\" x=\"308\" y=\"424.4\" style=\"font-size:14px\">contain an opposite term,</text><text class=\"s\" x=\"308\" y=\"443.3\" style=\"font-size:14px\">a different number or a</text><text class=\"s\" x=\"308\" y=\"462.2\" style=\"font-size:14px\">negation.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"578\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"578\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 627V596A18 18 0 0 1 310 578H484A18 18 0 0 1 502 596V627Z\"/><g transform=\"translate(306,587)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 20c0-4 3-6 7-6s7 2 7 6\"/></g></g><text class=\"t\" x=\"350\" y=\"608.7\" style=\"font-size:13px\">Subject reference</text><line class=\"dv\" x1=\"292\" y1=\"627\" x2=\"502\" y2=\"627\"/><text class=\"s\" x=\"308\" y=\"648.0\" style=\"font-size:14px\">The answer must name the</text><text class=\"s\" x=\"308\" y=\"666.9\" style=\"font-size:14px\">subject, or refer to it</text><text class=\"s\" x=\"308\" y=\"685.8\" style=\"font-size:14px\">as it / they, provided</text><text class=\"s\" x=\"308\" y=\"704.7\" style=\"font-size:14px\">that no other subject has</text><text class=\"s\" x=\"308\" y=\"723.6\" style=\"font-size:14px\">been named since.</text></g>\n<polyline class=\"ar\" points=\"397.0,288 397.0,335.5\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"397.0,535.5 397.0,578\" marker-end=\"url(#ah)\"/>\n<g class=\"tl hub\"><rect class=\"b\" x=\"32\" y=\"88\" width=\"210\" height=\"680\" rx=\"18\"/><rect class=\"sh\" x=\"32\" y=\"88\" width=\"210\" height=\"680\" rx=\"18\"/><text class=\"t\" x=\"48\" y=\"433.6\" style=\"font-size:15.5px\"></text></g>\n<g transform=\"translate(46,97)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M8 4v13\"/></g></g><text class=\"t\" x=\"90\" y=\"120\" style=\"font-size:16px\">Word matching</text><line class=\"dv\" x1=\"32\" y1=\"137\" x2=\"242\" y2=\"137\"/>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"148\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"148\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><path class=\"hd\" d=\"M44 177V162A14 14 0 0 1 58 148H216A14 14 0 0 1 230 162V177Z\"/><text class=\"t\" x=\"58\" y=\"168\" style=\"font-size:14px\">0 \u00b7 Identical word</text><line class=\"dv\" x1=\"44\" y1=\"177\" x2=\"230\" y2=\"177\"/><text class=\"s\" x=\"58\" y=\"198.0\" style=\"font-size:14.5px\">Plurals, verb endings</text><text class=\"s\" x=\"58\" y=\"216.8\" style=\"font-size:14.5px\">and irregular forms.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"284.65\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"284.65\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><path class=\"hd\" d=\"M44 313.65V298.65A14 14 0 0 1 58 284.65H216A14 14 0 0 1 230 298.65V313.65Z\"/><text class=\"t\" x=\"58\" y=\"304.65\" style=\"font-size:14px\">1 \u00b7 Equivalent word</text><line class=\"dv\" x1=\"44\" y1=\"313.65\" x2=\"230\" y2=\"313.65\"/><text class=\"s\" x=\"58\" y=\"334.6\" style=\"font-size:14.5px\">81 built-in groups</text><text class=\"s\" x=\"58\" y=\"353.5\" style=\"font-size:14.5px\">plus WordNet</text><text class=\"s\" x=\"58\" y=\"372.3\" style=\"font-size:14.5px\">dictionary</text><text class=\"s\" x=\"58\" y=\"391.2\" style=\"font-size:14.5px\">(147,000 words).</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"459.0\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"459.0\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><path class=\"hd\" d=\"M44 488.0V473.0A14 14 0 0 1 58 459.0H216A14 14 0 0 1 230 473.0V488.0Z\"/><text class=\"t\" x=\"58\" y=\"479.0\" style=\"font-size:14px\">2 \u00b7 Spelling variation</text><line class=\"dv\" x1=\"44\" y1=\"488.0\" x2=\"230\" y2=\"488.0\"/><text class=\"s\" x=\"58\" y=\"509.0\" style=\"font-size:14.5px\">One slip for 5+</text><text class=\"s\" x=\"58\" y=\"527.9\" style=\"font-size:14.5px\">letters, two for 10+.</text><text class=\"s\" x=\"58\" y=\"546.7\" style=\"font-size:14.5px\">Never applied</text><text class=\"s\" x=\"58\" y=\"565.5\" style=\"font-size:14.5px\">to numbers.</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"44\" y=\"633.35\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"633.35\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><path class=\"hd\" d=\"M44 662.35V647.35A14 14 0 0 1 58 633.35H216A14 14 0 0 1 230 647.35V662.35Z\"/><text class=\"t\" x=\"58\" y=\"653.35\" style=\"font-size:14px\">\u2194 Opposite pairs</text><line class=\"dv\" x1=\"44\" y1=\"662.35\" x2=\"230\" y2=\"662.35\"/><text class=\"s\" x=\"58\" y=\"683.4\" style=\"font-size:14.5px\">12 pairs of opposite</text><text class=\"s\" x=\"58\" y=\"702.2\" style=\"font-size:14.5px\">terms.</text></g>\n<polyline class=\"ar dsh\" points=\"282,168 244,168\" marker-end=\"url(#ah)\" marker-start=\"url(#ah)\"/>\n<polyline class=\"ar dsh\" points=\"282,428 244,428\" marker-end=\"url(#ah)\" marker-start=\"url(#ah)\"/>\n</g>\n<g class=\"lt\">\n<text class=\"ttl\" x=\"669\" y=\"55\" text-anchor=\"middle\" style=\"font-size:20px;letter-spacing:5px\">USER</text>\n<g class=\"tl in\"><rect class=\"b\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><rect class=\"hd\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><g transform=\"translate(572,94.0)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M4 20h4L19 9l-4-4L4 16z M13 7l4 4\"/></g></g><text class=\"t\" x=\"616\" y=\"116.8\" style=\"font-size:16px\">Input</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"558\" y=\"172.5\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"172.5\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 221.5V190.5A18 18 0 0 1 576 172.5H750A18 18 0 0 1 768 190.5V221.5Z\"/><text class=\"t\" x=\"574\" y=\"203.9\" style=\"font-size:15px\">\u2013 No marks awarded</text><line class=\"dv\" x1=\"558\" y1=\"221.5\" x2=\"768\" y2=\"221.5\"/><text class=\"s\" x=\"574\" y=\"242.5\" style=\"font-size:14px\">Key words absent. No</text><text class=\"s\" x=\"574\" y=\"261.4\" style=\"font-size:14px\">credit given.</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"558\" y=\"331\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"331\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 380V349A18 18 0 0 1 576 331H750A18 18 0 0 1 768 349V380Z\"/><text class=\"t\" x=\"574\" y=\"362.4\" style=\"font-size:15px\">\u2717 Contradiction</text><line class=\"dv\" x1=\"558\" y1=\"380\" x2=\"768\" y2=\"380\"/><text class=\"s\" x=\"574\" y=\"401.0\" style=\"font-size:14px\">Identified. The point</text><text class=\"s\" x=\"574\" y=\"419.9\" style=\"font-size:14px\">fails immediately.</text></g>\n<g class=\"tl warn\"><rect class=\"b\" x=\"558\" y=\"489.5\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"489.5\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 538.5V507.5A18 18 0 0 1 576 489.5H750A18 18 0 0 1 768 507.5V538.5Z\"/><text class=\"t\" x=\"574\" y=\"520.9\" style=\"font-size:15px\">\u2248 Partial match</text><line class=\"dv\" x1=\"558\" y1=\"538.5\" x2=\"768\" y2=\"538.5\"/><text class=\"s\" x=\"574\" y=\"559.5\" style=\"font-size:14px\">Partly met. Flagged for</text><text class=\"s\" x=\"574\" y=\"578.4\" style=\"font-size:14px\">teacher review.</text></g>\n<g class=\"tl out\"><rect class=\"b\" x=\"558\" y=\"648\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"648\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 697V666A18 18 0 0 1 576 648H750A18 18 0 0 1 768 666V697Z\"/><text class=\"t\" x=\"574\" y=\"679.4\" style=\"font-size:15px\">\u2713 Mark awarded</text><line class=\"dv\" x1=\"558\" y1=\"697\" x2=\"768\" y2=\"697\"/><text class=\"s\" x=\"574\" y=\"718.0\" style=\"font-size:14px\">All tests have been</text><text class=\"s\" x=\"574\" y=\"736.9\" style=\"font-size:14px\">passed.</text></g>\n</g>\n<polyline class=\"ar\" points=\"556,111 512,111\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"512,230 556,230\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"512,393 556,393\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"502,594 556,594\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"502,708 556,708\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"663.0,609.5 663.0,648\" marker-end=\"url(#ah)\"/>\n</svg><svg class=\"ov\" viewBox=\"0 0 800 800\" aria-hidden=\"true\"><g class=\"el-glow\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g><g class=\"el-core\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g><g class=\"el-core2\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g></svg></div>\n</main>";
   const st = document.createElement('style');
-  st.textContent = '.me-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(225,222,243,0.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:meov .22s ease}'
+  st.textContent = '.me-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(8,7,14,0.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:meov .22s ease}'
     + '@keyframes meov{from{opacity:0}to{opacity:1}}'
     + '.me-card{position:relative;width:min(92vw,calc(100vh - 56px),780px);aspect-ratio:1/1;animation:mecard .28s cubic-bezier(.2,1.2,.4,1)}'
     + '@keyframes mecard{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}'
@@ -2732,8 +2850,7 @@ window.PV = function (o) {
     close();
     const ov = document.createElement('div'); ov.className = 'me-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'How marking works');
     ov.innerHTML = '<div class="me-card"><iframe class="me-frame" title="How marking works" sandbox=""></iframe></div>';
-    const dark = document.documentElement.getAttribute('data-ll') === 'dark';
-    ov.querySelector('iframe').srcdoc = dark ? DOC + '<style>.sl,.sr2{fill:rgb(226,226,230)!important}.lt{--tile:rgb(182,182,190);--tile-line:rgba(20,20,20,0.14);--ib:rgba(20,20,20,0.16);--fg:rgb(20,20,20);--muted:rgb(20,20,20);--ink:rgb(40,37,58);--out:rgb(141,177,158);--warn:rgb(173,160,113);--bad:rgb(221,173,179)}.lt .t,.lt .s{fill:rgb(20,20,20)!important}.lt .hd{fill:rgb(166,157,204)}.lt .dv{stroke:rgb(20,20,20)!important;stroke-opacity:.35!important}.ttl{fill:rgb(20,20,20)}</style>' : DOC;
+    ov.querySelector('iframe').srcdoc = DOC;   /* always the original dark engine (dark left, lighter User panel, new logo) */
     ov.addEventListener('click', (e) => { if (!e.target.closest('.me-card')) close(); });
     document.body.appendChild(ov);
     document.addEventListener('keydown', onKey, true);
@@ -3332,6 +3449,203 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
 #code-pop .cp-b { display: flex; gap: 8px;}
 #code-pop .cp-b button { flex: 1; border: 0; border-radius: 12px; padding: 9px 6px; background: rgba(255,255,255,.14); color: inherit; font: 700 .8rem Quicksand, Arial, sans-serif; cursor: pointer;}
 #code-pop .cp-b button:hover { background: rgba(255,255,255,.24);}
+#sec-flat { flex: none; display: flex; justify-content: center; width: 100%; margin-top: 2px;}
+#sec-flat #flat-btn { background: transparent !important; box-shadow: none !important; color: #fff; cursor: pointer;}
+#sec-flat #flat-btn svg { width: 26px; height: 26px;}
+#sec-flat #flat-btn.open { color: rgb(255,127,192);}
+#sec-flat #flat-btn.dis { opacity: .3; cursor: not-allowed;}
+
+html body #sec-flat:not(#z) { margin-top: 4px; justify-content: center; align-items: center;}
+html body #sec-flat #flat-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; flex: none !important;}
+html body #sec-flat #flat-btn > svg:not(#z) { margin: 0 !important; flex: none; width: 26px !important; height: 26px !important;}
+html.ll-flat { overflow: hidden; background: rgb(23,23,26);}
+html.ll-flat body { height: 100vh; width: 100vw; margin: 0; overflow: hidden; transform: perspective(1400px) rotateX(calc(var(--ll-tilt, 14deg) * -1)) scale(.86); transform-origin: 50% 100%; transition: transform .5s ease;}
+body { transition: transform .5s ease;}
+#ll-glow { display: none; position: fixed; left: 0; right: 0; top: 0; height: 78vh; z-index: 2147483000; pointer-events: none; -webkit-backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1); backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1); -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 25%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 25%, transparent 100%);}
+html.ll-flat #ll-glow { display: block;}
+html.ll-flat #ll-glow:not(#z) { -webkit-backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1) !important; backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1) !important;}
+#flat-pop.rail-pop { position: fixed !important; z-index: 60; width: 260px; box-sizing: border-box; padding: 14px 16px 16px; color: rgb(235,235,235);}
+#flat-pop[hidden] { display: none !important;}
+#flat-pop .fp-t { font: 800 .72rem Quicksand, Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; opacity: .6; margin: 0 0 10px;}
+#flat-pop .fp-sw { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; border-radius: 12px; padding: 9px 12px; background: rgba(255,255,255,.1); color: inherit; font: 700 .85rem Quicksand, Arial, sans-serif; cursor: pointer;}
+#flat-pop .fp-sw b { width: 34px; height: 20px; border-radius: 10px; background: rgba(255,255,255,.25); position: relative; transition: background .2s;}
+#flat-pop .fp-sw b::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s;}
+#flat-pop .fp-sw.on b { background: rgb(255,127,192);}
+#flat-pop .fp-sw.on b::after { transform: translateX(14px);}
+#flat-pop .fp-l { display: flex; justify-content: space-between; margin: 14px 0 4px; font: 700 .8rem Quicksand, Arial, sans-serif;}
+#flat-pop .fp-l em { font-style: normal; opacity: .7;}
+#flat-pop input[type=range] { width: 100%; accent-color: rgb(255,127,192);}
+#flat-pop .fp-c { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; font: 600 .78rem/1.3 Quicksand, Arial, sans-serif;}
+#flat-pop .fp-rs { display: block; width: 100%; margin: 14px 0 0; padding: 8px 12px; border: 0; border-radius: 12px; background: rgba(255,255,255,.1); color: inherit; font: 700 .8rem Quicksand, Arial, sans-serif; cursor: pointer;}
+#flat-pop .fp-rs:hover { background: rgba(255,255,255,.18);}
+#flat-pop .fp-n { margin: 12px 0 0; font: 600 .7rem/1.35 Quicksand, Arial, sans-serif; opacity: .6;}
+#sec-flat #flat-btn.dis:hover { transform: none !important; opacity: .3 !important;}
+#sec-mode-btn:not(#z) { pointer-events: none !important; cursor: default !important; background: transparent !important; transform: none !important;}
+
+#flat-btn .ft-ico { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 30px;}
+#flat-btn .ft-ico > svg { width: 30px !important; height: 30px !important;}
+#flat-btn .ft-tick { position: absolute; top: -3px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: rgb(242,183,5); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1.5px rgb(20,20,20);}
+#flat-btn .ft-tick svg { width: 10px !important; height: 10px !important; fill: none; stroke: rgb(20,20,20) !important; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round;}
+#ds-pop { position: fixed; z-index: 80; box-sizing: border-box; padding: 16px !important; display: flex; flex-direction: column; overflow: hidden; background: rgb(31,31,35) !important; box-shadow: inset 0 0 0 1px rgba(235,235,235,0.1), 0 14px 36px rgba(20,20,20,0.45) !important; border-radius: 18px !important; color: rgb(235,235,235); max-width: calc(100vw - 110px) !important; min-width: 0 !important; border: 0 !important;}
+#ds-pop[hidden] { display: none !important;}
+#ds-pop .rp-title { display: none;}
+#ds-pop .ds-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 12px; font-family: Quicksand, Arial, sans-serif;}
+#ds-pop .ds-h b { font-size: 1.05rem; font-weight: 800;}
+#ds-pop .ds-h span { font-size: .75rem; font-weight: 700; opacity: .55; letter-spacing: .04em;}
+#ds-pop .ds-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px;}
+#ds-pop .ds-tab { border: 0; border-radius: 999px; padding: 7px 14px; background: rgba(255,255,255,.08); color: inherit; font: 700 .82rem Quicksand, Arial, sans-serif; cursor: pointer; transition: background .15s;}
+#ds-pop .ds-tab:hover { background: rgba(255,255,255,.16);}
+#ds-pop .ds-tab.on { background: rgb(255,127,192); color: rgb(30,20,28);}
+#ds-pop .ds-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px;}
+
+#ds-pop .ds-w { font: 600 .92rem Quicksand, Arial, sans-serif; opacity: .85;}
+#ds-pop .ds-f { font: 500 1.25rem "Times New Roman", Georgia, serif !important; white-space: nowrap; display: inline-block;}
+#ds-pop .ds-f * { font-family: "Times New Roman", Georgia, serif !important;}
+#ds-pop .ds-f em { font-style: italic;}
+#ds-pop .ds-f sub, #ds-pop .ds-f sup { font-size: .68em; line-height: 0; margin-left: 1px;}
+#ds-pop .ds-fr { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; line-height: 1.1; font-size: .95em;}
+#ds-pop .ds-fr i { font-style: normal; padding: 0 3px;}
+#ds-pop .ds-fr i:first-child { border-bottom: 1.5px solid currentColor;}
+#ds-pop .ds-ht { display: inline-block; margin: 0 6px 0 0; padding: 1px 6px; border-radius: 6px; background: rgb(255,127,192); color: rgb(30,20,28); font: 800 .62rem Quicksand, Arial, sans-serif; letter-spacing: .05em; vertical-align: middle;}
+#ds-pop .ds-r { display: grid; align-items: center; column-gap: 18px; padding: 8px 16px; min-height: 46px; flex: none; border-radius: 12px; background: rgba(255,255,255,.06);}
+#ds-pop .ds-colh { background: none !important; min-height: 0 !important; padding: 0 16px 6px !important; font: 800 .68rem Quicksand, Arial, sans-serif; letter-spacing: .07em; text-transform: uppercase; opacity: .55;}
+#ds-pop .ds-f { white-space: normal !important; text-align: left !important; max-width: none !important; display: block;}
+#ds-pop .ds-f.ds-s { font: 500 1.25rem "Times New Roman", Georgia, serif !important; white-space: nowrap !important;}
+#ds-pop .ds-f.ds-w, #ds-pop .ds-f.ds-u { font: 600 .9rem/1.35 Quicksand, Arial, sans-serif !important;}
+#ds-pop .ds-f.ds-w *, #ds-pop .ds-f.ds-u * { font-family: Quicksand, Arial, sans-serif !important;}
+#ds-pop .ds-w { flex: none !important; display: flex; align-items: baseline;}
+#ds-pop .ds-f.ds-tx { font: 600 .9rem/1.35 Quicksand, Arial, sans-serif !important; white-space: normal !important;}
+#ds-pop .ds-f.ds-tx * { font-family: Quicksand, Arial, sans-serif !important; font-size: 1em !important;}
+#ds-pop .ds-f.ds-tx .ds-fr { font-size: 1em;}
+#ds-pop .ds-n { display: none;}
+#ds-pop .ds-seg { display: inline-flex; align-items: center; gap: 8px;}
+#ds-pop .ds-seg em { font: 700 .75rem Quicksand, Arial, sans-serif; font-style: normal; opacity: .55; margin-right: 2px;}
+#ds-pop .ds-seg button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 6px 14px 6px 8px; background: rgba(255,255,255,.08); color: inherit; font: 700 .82rem Quicksand, Arial, sans-serif; cursor: pointer; transition: background .15s;}
+#ds-pop .ds-seg button:hover { background: rgba(255,255,255,.16);}
+#ds-pop .ds-seg button i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 7px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); transition: background .15s, box-shadow .15s;}
+#ds-pop .ds-seg button i svg { width: 14px; height: 14px; fill: none; stroke: rgb(30,20,28); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .12s;}
+#ds-pop .ds-seg button.on i { background: rgb(255,127,192); box-shadow: none;}
+#ds-pop .ds-seg button.on i svg { opacity: 1;}
+#ds-pop .ds-h { align-items: center !important;}
+#ds-pop .ds-t { display: flex; align-items: baseline; gap: 10px;}
+#ds-pop .ds-t span { font-size: .75rem; font-weight: 700; opacity: .55; letter-spacing: .04em;}
+
+/* ===== paused: pink pause icon at the bottom middle, the student's name written out slowly ===== */
+#pause-ov:not(#z) { background: rgba(8,7,14,0.78) !important; backdrop-filter: blur(18px) saturate(1.1) !important; -webkit-backdrop-filter: blur(18px) saturate(1.1) !important; flex-direction: column; align-items: center !important; justify-content: space-between !important; padding: max(36px, 8vh) 0 !important; box-sizing: border-box;}
+#pause-ov .pz i:not(#z) { background: rgb(255,127,192) !important;}
+#pause-ov .pz:not(#z) { box-shadow: 0 8px 30px rgba(255,127,192,.28), inset 0 0 0 1px rgba(255,127,192,.35) !important;}
+#pause-ov .pz-name { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; pointer-events: none; transition: opacity .6s ease;}
+#pause-ov .pz-logo { flex: none; pointer-events: none;}
+html.is-paused .float-brand:not(#z) { visibility: hidden !important;}
+#pause-ov .pz-logo .brand-wrap { display: flex; align-items: center; gap: 14px;}
+#pause-ov .pz-logo .logo { width: 60px; height: 60px;}
+#pause-ov .pz-logo .logo rect { fill: #ee5fa7;}
+#pause-ov .pz-logo .brand { font-size: 2.6rem; font-weight: 700; letter-spacing: .01em;}
+#pause-ov .pz-logo .w-c { color: rgb(255,140,190) !important; -webkit-text-fill-color: currentColor !important; background: none !important;}
+#pause-ov .pz-logo .w-f { color: rgb(255,140,190) !important; -webkit-text-fill-color: currentColor !important; background: none !important;}
+#pause-ov .pz-logo .w-role { display: none !important;}
+#ds-pop .ds-f.ds-tx { opacity: .85;}
+#pause-ov .pz-name.out { opacity: 0;}
+#pause-ov .pz-name svg { max-width: 94vw; flex: none; height: auto; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--pc) 60%, transparent));}
+#pause-ov .pz-name text { fill: var(--pc); fill-opacity: 0; stroke: var(--pc); stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke .95s cubic-bezier(.5,.1,.4,1) var(--dl) forwards, pzFill .6s ease var(--fd) forwards;}
+#pause-ov .pz-name .pz-fl { fill: none; stroke: var(--pc); stroke-width: 4px; stroke-linecap: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke 1.3s cubic-bezier(.4,.1,.3,1) var(--dl) forwards;}
+@keyframes pzStroke { to { stroke-dashoffset: 0;}}
+@keyframes pzFill { to { fill-opacity: 1;}}
+
+/* Marking / Playing / Paused indicator: grey, because it is not clickable */
+html #sec-mode-btn:not(#z), html #sec-mode-btn:not(#z) .pp-ico, html #sr #sec-mode-btn:not(#z) { color: rgb(128,126,142) !important;}
+html #sec-mode-btn:not(#z) .pp-cap { color: rgb(128,126,142) !important; opacity: 1 !important;}
+html #sec-mode-btn:not(#z) .pp-ico > svg, html #sec-mode-btn:not(#z) .pp-ico > svg * { fill: rgb(128,126,142) !important;}
+
+/* popups: buttons emphasise their colour on hover */
+html .rail-pop .btn.green:not(#z):not(#y):hover, html .s-pop .btn.green:not(#z):not(#y):hover, html .rail-pop #t-start:not(#z):not(#y):hover { background: color-mix(in srgb, var(--pop-ac) 78%, #fff) !important; color: rgb(20,20,20) !important;}
+#pause-ov .pz-logo .w-l:not(#z) { color: rgb(235,235,235) !important; -webkit-text-fill-color: rgb(235,235,235) !important;}
+.float-brand #pill-page:not(#z) { pointer-events: auto !important; cursor: pointer;}
+.float-brand:not(#z) { cursor: pointer;}
+
+/* booklet folder pop-out: big, touch-friendly rows and buttons */
+html .lib-row:not(#z) { min-height: 64px; gap: 8px !important; padding: 6px !important; margin: 0 0 8px !important; border-radius: 18px !important;}
+html .lib-open:not(#z) { min-height: 52px; padding: 10px 14px !important; font-size: 1rem !important; border-radius: 14px !important; display: flex !important; flex-direction: column; justify-content: center;}
+html .lib-open small:not(#z) { font-size: .8rem !important; margin-top: 3px !important;}
+html .lib-open em:not(#z) { font-size: .72rem !important; padding: 2px 8px !important;}
+html .lib-act:not(#z) { width: 48px !important; height: 48px !important; border-radius: 14px !important; background: rgba(255,255,255,.08) !important;}
+html .lib-act svg:not(#z) { width: 22px !important; height: 22px !important;}
+html .lib-open:active:not(#z), html .lib-act:active:not(#z) { transform: scale(.97);}
+html .lib-box:not(#z) { width: min(380px, 80vw) !important; max-width: 80vw !important;}
+html .rail-pop:has(.lib-box):not(#z) { width: auto !important; min-width: 0 !important; max-width: 92vw !important;}
+
+/* hover feedback: booklet folder pop-out and the timer pop-out */
+html .lib-open:not(#z):not(#y):hover { background: var(--pop-ac, rgba(255,255,255,.2)) !important; color: #fff !important;}
+html .lib-act:not(#z):not(#y):hover { background: var(--pop-ac, rgba(255,255,255,.22)) !important; color: #fff !important; opacity: 1 !important; transform: scale(1.06);}
+html .lib-row:not(#z):not(#y):hover { background: rgba(255,255,255,.12) !important;}
+html body #timer-wrap #t-minus:not(#z):not(#y):hover, html body #timer-wrap #t-plus:not(#z):not(#y):hover, html body #timer-wrap #t-reset:not(#z):not(#y):hover { background: rgba(255,255,255,.2) !important; transform: scale(1.1) !important;}
+html body #timer-wrap #t-start:not(#z):not(#y):hover { background: rgba(255,150,60,.35) !important; transform: scale(1.1) !important;}
+html body #timer-wrap #t-reset[disabled]:not(#z):not(#y):hover { background: transparent !important; transform: none !important;}
+
+/* page wheel (matches the teacher view) */
+#pw-pop { position: fixed; z-index: 960; width: 230px; box-sizing: border-box; padding: 14px; border-radius: 22px; display: flex; flex-direction: column; align-items: center;}
+#pw-pop .pw-none { font: 700 14px "LL Quicksand", system-ui, sans-serif; padding: 10px 0; color: rgb(235,235,235);}
+#pw-pop .pw-box { position: relative; width: 190px; height: 200px;}
+#pw-pop .pw-band { position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 12px; background: rgba(235,235,235,0.16); pointer-events: none;}
+#pw-pop .pw-scroll { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; padding: 80px 0; box-sizing: border-box; scrollbar-width: none; -webkit-overflow-scrolling: touch;}
+#pw-pop .pw-scroll::-webkit-scrollbar { display: none;}
+#pw-pop .pw-row { height: 40px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; font: 700 20px "LL Quicksand", system-ui, sans-serif; color: rgb(235,235,235); opacity: .4; cursor: pointer; transition: opacity .15s;}
+#pw-pop .pw-row.on { opacity: 1;}
+#pw-pop[hidden] { display: none !important;}
+
+/* info button on the Completed list - same round icon button as the teacher's diagnostics header */
+.dg-card .dg-ib.dg-info:not(#z) { position: absolute; top: 14px; right: 66px; width: 40px; height: 40px; min-width: 40px; padding: 0; border: 0 !important; border-radius: 14px !important; background: transparent !important; box-shadow: none !important; color: rgb(210,207,233) !important; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; z-index: 4; transition: background-color .15s;}
+.dg-card .dg-ib.dg-info:not(#z):hover { background: rgba(255,255,255,0.1) !important;}
+.dg-card .dg-ib.dg-info .ic { width: 24px; height: 24px; stroke-width: 2.3; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease-out;}
+.dg-card .dg-ib.dg-info:hover .ic { transform: scale(1.3);}
+
+/* the live diagnostic is always red, whichever section is showing */
+html #dg-ov:not(#z):not(#y) { background: rgb(74,34,44) !important; background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;}
+html #dg-ov .dg-card:not(#z):not(#y) { background: rgba(0,0,0,0.18) !important; background-image: none !important; box-shadow: none !important; border: 0 !important; backdrop-filter: none !important;}
+html #dg-ov .dg-go:not(#z):not(#y), html #dg-ov .dg-back:not(#z):not(#y) { background: rgb(121,53,69) !important; background-image: none !important; box-shadow: none !important; color: rgb(255,214,220) !important;}
+html #dg-ov .dg-go:hover:not(:disabled):not(#z):not(#y), html #dg-ov .dg-back:hover:not(#z):not(#y) { background: rgb(158,60,76) !important; background-image: none !important; color: #fff !important;}
+html #dg-ov .dg-li:not(#z) { background: rgba(0,0,0,0.22) !important;}
+html #dg-ov .dg-li:hover:not(#z) { background: rgba(0,0,0,0.32) !important;}
+.rb:disabled, #sr-dg:disabled, #sr-dgs:disabled { opacity: .3 !important; filter: grayscale(1); cursor: default !important; pointer-events: none;}
+
+/* hand-in confirmation: flat red, no gradients or glows */
+html .dg-cf:not(#z) { background: rgba(8,7,14,0.6) !important;}
+html .dg-cf .dg-cfb:not(#z) { background: rgb(74,34,44) !important; box-shadow: none !important;}
+html .dg-cf .dg-cfb h3:not(#z) { color: rgb(255,226,230) !important;} html .dg-cf .dg-cfb p:not(#z) { color: rgb(226,176,186) !important;}
+html .dg-cf .dg-cfa button:not(#z) { background: rgb(104,46,60) !important; background-image: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; color: rgb(255,214,220) !important; transform: none !important;}
+html .dg-cf .dg-cfa .y:not(#z) { background: rgb(158,60,76) !important; color: #fff !important;}
+html .dg-cf .dg-cfa button:hover:not(#z), html .dg-cf .dg-cfa button:focus-visible:not(#z) { background: rgb(135,55,70) !important; box-shadow: none !important; transform: none !important;}
+html .dg-cf .dg-cfa .y:hover:not(#z) { background: rgb(184,68,86) !important;}
+html #dg-ov .dg-go:hover:not(:disabled):not(#z):not(#y) { transform: scale(1.03) !important;}
+
+/* Completed diagnostics: pop-out beside the rail, same size as the teacher's diagnostics pop-out */
+html #dg-ov.dgpop:not(#z):not(#y) { background: transparent !important; padding: 0 !important; overflow: hidden !important;}
+html #dg-ov.dgpop .dg-card:not(#z):not(#y) { position: absolute !important; left: var(--dgl, 86px); top: var(--dgt, 120px); width: min(820px, calc(100vw - var(--dgl, 86px) - 12px)) !important; max-width: none !important; margin: 0 !important; height: auto !important; min-height: 0 !important; max-height: calc(100vh - var(--dgt, 120px) - 8px); overflow: auto; box-sizing: border-box; padding: 22px !important; border-radius: 28px !important; background: rgb(74,34,44) !important;}
+html #dg-ov.dgpop .dg-card .xclose:not(#z) { display: none !important;}
+html #dg-ov.dgpop .dg-card .dg-ib.dg-info:not(#z) { right: 14px;}
+
+/* Completed list: exact copy of the teacher's diagnostics pop-out design */
+html #dg-ov.dgpop .dg-card:not(#z):not(#y) { border-radius: 26px !important; padding: 22px !important; color: rgb(203,202,221);}
+.llp-head { display: flex; align-items: center; gap: 10px; padding: 0 0 14px; margin: 0;}
+.llp-head h3 { margin: 0; font-size: 1.35rem; font-weight: 700; color: rgb(203,202,221); font-family: "LL Quicksand", system-ui, sans-serif;}
+.llp-fill { flex: 1 1 0; min-width: 0;}
+.llp-info { width: 40px; height: 40px; min-width: 40px; margin-left: 8px; padding: 0; border: 0; border-radius: 14px; background: transparent; color: rgb(210,207,233); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color .15s;}
+.llp-info:hover { background: rgb(158,60,76);}
+.llp-info .ic { width: 24px; height: 24px; stroke-width: 2.3; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease-out;}
+.llp-info:hover .ic { transform: scale(1.45);}
+html #dg-ov .llp-item.dg-li:not(#z):not(#y) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: auto; padding: 12px 14px; margin: 8px 0; border: 0; border-radius: 14px; background: rgba(0,0,0,0.2) !important; box-shadow: none; text-align: left; color: rgb(203,202,221); cursor: pointer; font-family: "LL Quicksand", system-ui, sans-serif;}
+html #dg-ov .llp-item.dg-li:hover:not(#z):not(#y), html #dg-ov .llp-item.dg-li:focus-visible:not(#z):not(#y) { background: rgba(0,0,0,0.3) !important; outline: none;}
+.llp-item > div:first-child { display: grid; grid-template-columns: 26px 1fr; column-gap: 14px; align-items: center; flex: 1; min-width: 0; text-align: left;}
+.llp-item strong { display: contents; font-weight: 700; font-size: 1rem; color: rgb(203,202,221);}
+.llp-item .llp-ic { width: 26px; height: 26px; display: flex; color: rgb(203,202,221);}
+.llp-item .llp-ic .ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round;}
+.llp-sub { grid-column: 2; margin-top: 2px; font-size: .8rem; font-weight: 400; color: rgb(146,143,163);}
+.llp-empty { padding: 28px 4px 18px; text-align: center; color: rgb(146,143,163); font-size: .95rem;}
+
+/* copy-code icon grows on hover */
+html #s-code .cb-copy svg:not(#z), html #code-badge .cb-copy svg:not(#z) { transition: transform .15s ease-out; transform-origin: 50% 50%;}
+html #s-code .cb-copy:hover svg:not(#z), html #code-badge .cb-copy:hover svg:not(#z) { transform: scale(1.55);}
+html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), html #code-badge .cb-copy:not(#z) { overflow: visible !important;}
 </style>
 <script>
 (function () {
@@ -3383,19 +3697,20 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
   const bJoin = rb('sr-join', 'Join a new class', svg('<path d="M12 5v14M5 12h14"/>'), soon);
   pC.appendChild(bJoin);
   /* Booklets: periodic table, calculator, timer */
-  const bPt = rb('pt-btn', 'Periodic table', '<svg class="pt" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="12" y="17.2" text-anchor="middle" font-weight="800" font-size="15" style="fill:currentColor;stroke:none">P</text></svg>');
+  const bPt = rb('pt-btn', 'Periodic table', '<svg class="pt" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="11.65" y="16.2" text-anchor="middle" font-weight="800" font-size="12.5" style="fill:currentColor;stroke:none">Pt</text></svg>');
   const bCalc = rb('calc-btn', 'Calculator', '<svg class="cal" viewBox="0 0 22 27" aria-hidden="true" style="stroke:none"><rect x="1" y="1" width="20" height="25" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><rect x="6" y="6" width="10" height="4" rx="1.5" style="fill:currentColor;stroke:none"/><rect x="6" y="14" width="4.5" height="4.5" rx="1.2" style="fill:currentColor;stroke:none"/><rect x="11.5" y="14" width="4.5" height="4.5" rx="1.2" style="fill:currentColor;stroke:none"/><rect x="6" y="20.5" width="4.5" height="4.5" rx="1.2" style="fill:currentColor;stroke:none"/><rect x="11.5" y="20.5" width="4.5" height="4.5" rx="1.2" style="fill:currentColor;stroke:none"/></svg>');
   const bTime = rb('tm-btn', 'Timer', svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'));
   const bFold = rb('sr-folder', 'Booklets folder', svg('<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z"/>'));
-  [bFold, bPt, bCalc].forEach((b) => pB.appendChild(b));
+  const bDs = rb('ds-btn', 'Data sheet', '<svg class="pt" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="11.05" y="17.8" text-anchor="middle" font-style="italic" font-weight="800" font-size="16" style="fill:currentColor;stroke:none">f</text></svg>');
+  [bFold, bPt, bDs, bCalc].forEach((b) => pB.appendChild(b));
   /* the timer lives in the static area, under the Playing / Paused / Marking toggle */
   const tmGrp = el('div', '', 'sec-timer'); tmGrp.hidden = true; bTime.tabIndex = -1; bTime.setAttribute('aria-disabled', 'true'); tmGrp.appendChild(bTime); rail.insertBefore(tmGrp, adapt);
   /* Diagnostics */
   const fab = document.getElementById('dg-fab');
-  const bDg = rb('sr-dg', 'Live diagnostic', svg('<circle cx="12" cy="12" r="2.2"/><path d="M7.9 7.9a5.8 5.8 0 0 0 0 8.2M16.1 7.9a5.8 5.8 0 0 1 0 8.2M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>'), () => { if (fab) fab.click(); });
-  const bDgs = rb('sr-dgs', 'Completed diagnostics', svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), () => { if (fab) fab.click(); });
+  const bDg = rb('sr-dg', 'Live diagnostic', svg('<circle cx="12" cy="12" r="2.2"/><path d="M7.9 7.9a5.8 5.8 0 0 0 0 8.2M16.1 7.9a5.8 5.8 0 0 1 0 8.2M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>'), () => { if (window.llDg) window.llDg.live(); else if (fab) fab.click(); });
+  const bDgs = rb('sr-dgs', 'Completed diagnostics', svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), () => { if (window.llDg) window.llDg.done(); else if (fab) fab.click(); });
   [bDg, bDgs].forEach((b) => pD.appendChild(b));
-  const dgSync = () => { const on = !!(fab && fab.classList.contains('on')); bDg.disabled = !on; bDgs.disabled = !on; };
+  const dgSync = () => { const on = !!(fab && fab.classList.contains('on')); bDg.disabled = !(on && fab.classList.contains('dg-run')); bDgs.disabled = false; };   /* Completed is always open (it says "Nothing here yet." until there is something) */   /* Live is greyed out unless a diagnostic is running */
   if (fab) new MutationObserver(dgSync).observe(fab, { attributes: true, attributeFilter: ['class'] }); dgSync();
 
   const pops = [];
@@ -3456,9 +3771,33 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
     const pp = el('button', '', 'pill-page'); pp.type = 'button'; pp.title = 'Page'; fbr.appendChild(pp);
     const upd = () => { const m = pgBtn.textContent.match(/\d+/); pp.textContent = 'Page ' + (m ? m[0] : '–'); };
     new MutationObserver(upd).observe(pgBtn, { childList: true, characterData: true, subtree: true }); upd(); setInterval(upd, 400);
-    pp.addEventListener('click', (e) => { e.stopPropagation(); pgBtn.click(); const p = $('.s-pop.pgpop:not([hidden])'); if (!p) return; const r = fbr.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(r.left + r.width / 2 - p.offsetWidth / 2, innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = (r.bottom + 10) + 'px'; });
+    /* the whole bubble opens a snapping page wheel (same as the teacher view) */
+    const ROW = 40; let wp = null, commitT = null;
+    const total = () => parseInt(($('#page-total') || {}).textContent, 10) || 0;
+    const pinp = $('#page-input');
+    const curPage = () => { const v = pinp ? parseInt(pinp.value, 10) : NaN; if (v > 0) return v; const m = pgBtn.textContent.match(/\d+/); return m ? +m[0] : 1; };
+    const goPage = (k) => { if (!pinp) return; pinp.value = k; pinp.dispatchEvent(new Event('change')); };   /* same route as typing the page number */
+    const closeWheel = () => { if (wp) wp.hidden = true; };
+    const openWheel = () => {
+      if (!wp) { wp = el('div', 'rail-pop', 'pw-pop'); wp.hidden = true; document.body.appendChild(wp); }
+      const n = total(); wp.innerHTML = '';
+      if (n < 1) { const t = el('div', 'pw-none'); t.textContent = 'No booklet loaded'; wp.appendChild(t); }
+      else {
+        const box = el('div', 'pw-box'), band = el('div', 'pw-band'), sc = el('div', 'pw-scroll'); box.appendChild(band); box.appendChild(sc); wp.appendChild(box);
+        for (let i = 1; i <= n; i++) { const r = el('div', 'pw-row'); r.textContent = 'Page ' + i; r.dataset.n = i; r.addEventListener('click', () => sc.scrollTo({ top: (i - 1) * ROW, behavior: 'smooth' })); sc.appendChild(r); }
+        const mark = () => { const k = Math.min(n, Math.max(1, Math.round(sc.scrollTop / ROW) + 1)); sc.querySelectorAll('.pw-row').forEach((r) => r.classList.toggle('on', +r.dataset.n === k)); return k; };
+        wp.hidden = false; sc.scrollTop = (curPage() - 1) * ROW; mark();
+        let last = curPage(); sc.addEventListener('scroll', () => { const k = mark(); if (k === last) return; last = k; clearTimeout(commitT); commitT = setTimeout(() => { goPage(k); }, 40); });   /* the booklet turns as the wheel moves */
+      }
+      wp.hidden = false;
+      const r = fbr.getBoundingClientRect(); wp.style.left = Math.max(8, Math.min(r.left + r.width / 2 - wp.offsetWidth / 2, innerWidth - wp.offsetWidth - 8)) + 'px'; wp.style.top = Math.round(r.bottom + 10) + 'px';
+    };
+    pp.addEventListener('click', (e) => { e.stopPropagation(); if (wp && !wp.hidden) closeWheel(); else openWheel(); });
+    document.addEventListener('click', (e) => { if (wp && !wp.hidden && !e.target.closest('#pw-pop')) closeWheel(); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWheel(); });
   }
 
+  if (fbr && pgBtn) { fbr.style.cursor = 'pointer'; fbr.addEventListener('click', (e) => { const b = document.getElementById('pill-page'); if (b && e.target !== b) { e.stopPropagation(); b.click(); } }); }
   const closeMine = (except) => pops.forEach((p) => { if (p !== except && !p.hidden) { p.hidden = true; p.btn.classList.remove('open'); } });
   const makePop = (id, btn, content, onOpen) => {
     const pop = el('div', 'rail-pop', id); pop.hidden = true; pop.btn = btn; pop.appendChild(content); document.body.appendChild(pop); pops.push(pop);
@@ -3477,7 +3816,7 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
   document.addEventListener('click', () => closeMine());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMine(); });
   /* opening any other rail button closes ours */
-  rail.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && ['pt-btn', 'calc-btn', 'tm-btn', 'sr-folder'].indexOf(b.id) < 0) closeMine(); }, true);
+  rail.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && ['pt-btn', 'ds-btn', 'calc-btn', 'tm-btn', 'sr-folder'].indexOf(b.id) < 0) closeMine(); }, true);
 
   /* ---- old booklets (kept in this browser, no expiry; the teacher controls the list) ---- */
   (function () {
@@ -3524,6 +3863,7 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
     [...leg.children].forEach((b, i) => b.classList.toggle('on', i === filt));
   }
   paintPT(); ptBox.appendChild(grid); ptBox.appendChild(leg); makePop('pt-pop', bPt, ptBox);
+  { const dsBox = el('div', 'ds-box'); dsBox.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0'; const dsp = makePop('ds-pop', bDs, dsBox, () => { window.LLDataSheet(dsBox); window.LLDSSize(dsp); }); }
 
   const cBox = el('div'), disp = el('div', 'cc-disp'), keys = el('div', 'cc-keys'); cBox.appendChild(disp); cBox.appendChild(keys);
   let cd = '0', acc = null, op = null, fresh = true;
@@ -3748,6 +4088,161 @@ window.llLibFmt = (m) => { const d = new Date(m.used), mb = m.size / 1048576; re
 })();
 
 document.documentElement.classList.add('ll-ready');
+
+window.LLFlatIcons = (function () {
+  const w = (b) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.1;stroke-linejoin:round;stroke-linecap:round">' + b + '</svg>';
+  return {
+    off: w('<rect x="5.5" y="3.5" width="13" height="17" rx="2.6"/><path d="M10.5 17.4h3"/>'),
+    on: w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>'),
+    choice: '<span class="ft-ico">' + w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>') + '<span class="ft-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></span></span>'
+  };
+})();
+
+/* ---- Flat tablets (student): the page is drawn taller so it looks right from above when the tablet lies flat. The teacher sets Off / On for everyone / Students choose; when students choose, the button opens a small panel (on/off, stretch, automatic) ---- */
+(function () {
+  if (document.getElementById('flat-btn')) return;
+  const tm = document.getElementById('sec-timer'); if (!tm || !tm.parentNode) return;
+  const rd = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, wr = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} };
+  const I = window.LLFlatIcons, K_ON = 'll_flat', K_STR = 'll_flat_k', K_AUTO = 'll_flat_auto';
+  const g = document.createElement('div'); g.id = 'sec-flat';
+  const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'rb'; fb.id = 'flat-btn'; g.appendChild(fb); tm.parentNode.insertBefore(g, tm);
+  const pop = document.createElement('div'); pop.className = 'rail-pop'; pop.id = 'flat-pop'; pop.hidden = true; pop.btn = fb;
+  pop.innerHTML = '<div class="fp-t">Flat tablet view</div><button type="button" class="fp-sw" id="fp-on"><span>Tilt my screen</span><b></b></button><label class="fp-l" for="fp-k">Tilt <em id="fp-kv"></em></label><input type="range" id="fp-k" min="6" max="26" step="1"><label class="fp-l" for="fp-g">Top contrast <em id="fp-gv"></em></label><input type="range" id="fp-g" min="0" max="1" step="0.05"><label class="fp-c"><input type="checkbox" id="fp-auto"> Switch on automatically when my tablet is flat</label><button type="button" class="fp-rs" id="fp-rs">Reset to defaults</button><div class="fp-n">The page leans back and the far edge gets extra contrast so it stays crisp from a low angle. Adjust until it reads well at your seat.</div>';
+  document.body.appendChild(pop);
+  const $ = (id) => pop.querySelector(id);
+  let autoFlat = false, oriOn = false;
+  const tilt = () => { const v = parseFloat(rd(K_STR)); return v >= 6 && v <= 26 ? v : 14; }, glow = () => { const v = parseFloat(rd('ll_flat_g')); return v >= 0 && v <= 1 ? v : 0.7; };
+  const eff = () => { const m = window.__flatClass || 'off'; if (m === 'on') return true; if (m !== 'choice') return false; if (rd(K_AUTO) === '1') return autoFlat; return rd(K_ON) === 'on'; };
+  const onOri = (e) => { if (e.beta == null) return; const f = Math.abs(e.beta) < 30 && Math.abs(e.gamma || 0) < 30; if (f !== autoFlat) { autoFlat = f; window.__flatApply(); } };
+  const watch = async (ask) => { if (oriOn) return true; try { if (ask && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return false; } window.addEventListener('deviceorientation', onOri); oriOn = true; return true; } catch (_) { return false; } };
+  window.__flatApply = () => {
+    const m = window.__flatClass || 'off', on = eff(), can = m === 'choice'; lastOn = on;
+    document.documentElement.classList.toggle('ll-flat', on); const R = document.documentElement.style; R.setProperty('--ll-tilt', tilt() + 'deg'); R.setProperty('--ll-glow', glow());
+    fb.innerHTML = I[can && on ? 'choice' : on ? 'on' : 'off']; fb.classList.toggle('open', on); fb.classList.toggle('dis', !can); fb.setAttribute('aria-disabled', can ? 'false' : 'true'); fb.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fb.title = can ? 'Flat tablet view: tap for settings' : (on ? 'Your teacher has switched on the flat tablet view' : 'Your teacher hasn’t allowed the flat tablet view'); fb.setAttribute('aria-label', fb.title);
+    if (!can) pop.hidden = true;
+    const sw = $('#fp-on'); sw.classList.toggle('on', on); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); $('#fp-k').value = tilt(); $('#fp-kv').textContent = Math.round(tilt()) + '\u00b0'; $('#fp-g').value = glow(); $('#fp-gv').textContent = Math.round(glow() * 100) + '%'; $('#fp-auto').checked = rd(K_AUTO) === '1';
+  };
+  let lastOn = false;
+  window.__flatClassChanged = () => { const keep = lastOn && window.__flatClass === 'choice'; wr(K_AUTO, null); wr(K_ON, keep ? 'on' : null); window.__flatApply(); };   /* On → Students choose keeps the tilt on until the student switches it off; any other change resets personal choices */
+  $('#fp-on').addEventListener('click', () => { if (rd(K_AUTO) === '1') { wr(K_AUTO, null); } wr(K_ON, eff() ? 'off' : 'on'); window.__flatApply(); });
+  $('#fp-k').addEventListener('input', (e) => { wr(K_STR, e.target.value); window.__flatApply(); });
+  $('#fp-rs').addEventListener('click', () => { wr(K_STR, null); wr('ll_flat_g', null); window.__flatApply(); });
+  $('#fp-g').addEventListener('input', (e) => { wr('ll_flat_g', e.target.value); window.__flatApply(); });
+  const gl = document.createElement('div'); gl.id = 'll-glow'; document.documentElement.appendChild(gl);
+  $('#fp-auto').addEventListener('change', async (e) => { if (e.target.checked) { const ok = await watch(true); wr(K_AUTO, ok ? '1' : null); if (!ok) e.target.checked = false; } else wr(K_AUTO, null); window.__flatApply(); });
+  fb.addEventListener('click', (e) => {
+    e.stopPropagation(); if ((window.__flatClass || 'off') !== 'choice') return;
+    document.querySelectorAll('.rail-pop').forEach((p) => { if (p !== pop && !p.hidden) { p.hidden = true; if (p.btn) p.btn.classList.remove('open'); } });
+    if (!pop.hidden) { pop.hidden = true; return; }
+    pop.hidden = false; const r = fb.getBoundingClientRect(), rr = (document.querySelector('.s-rail') || fb).getBoundingClientRect();
+    pop.style.left = (rr.right + 16) + 'px'; pop.style.top = Math.max(8, Math.min(r.top - 40, innerHeight - pop.offsetHeight - 8)) + 'px';
+  });
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => { pop.hidden = true; }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
+  if (rd(K_AUTO) === '1') watch(false);
+  window.__flatApply();
+})();
+
+/* ---- AQA GCSE Physics Equations Sheet (2026), tabbed in the order of the printed sheet; symbols / words / units ---- */
+window.LLDataSheet = function (box) {
+  if (box.__built) return; box.__built = true;
+  const F = (n, d) => '<span class="ds-fr"><i>' + n + '</i><i>' + d + '</i></span>';
+  /* [name, symbols, higher-tier only, words, units] */
+  const S = [
+    ['Energy', [
+      ['Kinetic energy', '<em>E</em><sub>k</sub> = ½ <em>m</em> <em>v</em><sup>2</sup>', 0, 'kinetic energy = 0.5 × mass × (speed)²', 'J = ½ × kg × (m/s)²'],
+      ['Elastic potential energy', '<em>E</em><sub>e</sub> = ½ <em>k</em> <em>e</em><sup>2</sup>', 0, 'elastic potential energy = 0.5 × spring constant × (extension)²', 'J = ½ × N/m × m²'],
+      ['Gravitational potential energy', '<em>E</em><sub>p</sub> = <em>m</em> <em>g</em> <em>h</em>', 0, 'gravitational potential energy = mass × gravitational field strength × height', 'J = kg × N/kg × m'],
+      ['Change in thermal energy', 'Δ<em>E</em> = <em>m</em> <em>c</em> Δθ', 0, 'change in thermal energy = mass × specific heat capacity × temperature change', 'J = kg × J/kg°C × °C'],
+      ['Power', '<em>P</em> = ' + F('<em>E</em>', '<em>t</em>'), 0, 'power = energy transferred ÷ time', 'W = J ÷ s'],
+      ['Power', '<em>P</em> = ' + F('<em>W</em>', '<em>t</em>'), 0, 'power = work done ÷ time', 'W = J ÷ s'],
+      ['Efficiency', 'efficiency = ' + F('useful output energy transfer', 'total input energy transfer'), 0, 'efficiency = useful output energy transfer ÷ total input energy transfer', 'no unit (a ratio, or a %)'],
+      ['Efficiency', 'efficiency = ' + F('useful power output', 'total power input'), 0, 'efficiency = useful power output ÷ total power input', 'no unit (a ratio, or a %)']]],
+    ['Electricity', [
+      ['Charge flow', '<em>Q</em> = <em>I</em> <em>t</em>', 0, 'charge flow = current × time', 'C = A × s'],
+      ['Potential difference', '<em>V</em> = <em>I</em> <em>R</em>', 0, 'potential difference = current × resistance', 'V = A × Ω'],
+      ['Electrical power', '<em>P</em> = <em>V</em> <em>I</em>', 0, 'power = potential difference × current', 'W = V × A'],
+      ['Electrical power', '<em>P</em> = <em>I</em><sup>2</sup> <em>R</em>', 0, 'power = (current)² × resistance', 'W = A² × Ω'],
+      ['Energy transferred', '<em>E</em> = <em>P</em> <em>t</em>', 0, 'energy transferred = power × time', 'J = W × s'],
+      ['Energy transferred', '<em>E</em> = <em>Q</em> <em>V</em>', 0, 'energy transferred = charge flow × potential difference', 'J = C × V']]],
+    ['Matter', [
+      ['Density', 'ρ = ' + F('<em>m</em>', '<em>V</em>'), 0, 'density = mass ÷ volume', 'kg/m³ = kg ÷ m³'],
+      ['Thermal energy for a change of state', '<em>E</em> = <em>m</em> <em>L</em>', 0, 'thermal energy for a change of state = mass × specific latent heat', 'J = kg × J/kg'],
+      ['Gas at constant temperature', '<em>p</em> <em>V</em> = constant', 0, 'pressure × volume = constant', 'Pa × m³ = constant']]],
+    ['Forces', [
+      ['Weight', '<em>W</em> = <em>m</em> <em>g</em>', 0, 'weight = mass × gravitational field strength', 'N = kg × N/kg'],
+      ['Work done', '<em>W</em> = <em>F</em> <em>s</em>', 0, 'work done = force × distance (along the line of action of the force)', 'J = N × m'],
+      ['Force on a spring', '<em>F</em> = <em>k</em> <em>e</em>', 0, 'force exerted by a spring = spring constant × extension', 'N = N/m × m'],
+      ['Moment of a force', '<em>M</em> = <em>F</em> <em>d</em>', 0, 'moment of a force = force × distance (normal to the direction of the force)', 'N m = N × m'],
+      ['Pressure', '<em>p</em> = ' + F('<em>F</em>', '<em>A</em>'), 0, 'pressure = force normal to a surface ÷ area of that surface', 'Pa = N ÷ m²'],
+      ['Pressure in a liquid column', '<em>p</em> = <em>h</em> ρ <em>g</em>', 1, 'pressure due to a column of liquid = height of column × density of liquid × gravitational field strength', 'Pa = m × kg/m³ × N/kg']]],
+    ['Motion', [
+      ['Distance travelled', '<em>s</em> = <em>v</em> <em>t</em>', 0, 'distance travelled = speed × time', 'm = m/s × s'],
+      ['Acceleration', '<em>a</em> = ' + F('Δ<em>v</em>', '<em>t</em>'), 0, 'acceleration = change in velocity ÷ time taken', 'm/s² = m/s ÷ s'],
+      ['Constant acceleration', '<em>v</em><sup>2</sup> − <em>u</em><sup>2</sup> = 2 <em>a</em> <em>s</em>', 0, '(final velocity)² − (initial velocity)² = 2 × acceleration × distance', '(m/s)² = 2 × m/s² × m'],
+      ['Resultant force', '<em>F</em> = <em>m</em> <em>a</em>', 0, 'resultant force = mass × acceleration', 'N = kg × m/s²'],
+      ['Momentum', '<em>p</em> = <em>m</em> <em>v</em>', 1, 'momentum = mass × velocity', 'kg m/s = kg × m/s'],
+      ['Force and momentum', '<em>F</em> = ' + F('<em>m</em> Δ<em>v</em>', 'Δ<em>t</em>'), 1, 'force = change in momentum ÷ time taken', 'N = kg m/s ÷ s']]],
+    ['Waves', [
+      ['Period', '<em>T</em> = ' + F('1', '<em>f</em>'), 0, 'period = 1 ÷ frequency', 's = 1 ÷ Hz'],
+      ['Wave speed', '<em>v</em> = <em>f</em> λ', 0, 'wave speed = frequency × wavelength', 'm/s = Hz × m'],
+      ['Magnification', 'magnification = ' + F('image height', 'object height'), 0, 'magnification = image height ÷ object height', 'no unit (a ratio)']]],
+    ['Magnetism', [
+      ['Force on a conductor in a magnetic field', '<em>F</em> = <em>B</em> <em>I</em> <em>l</em>', 1, 'force on a conductor (at right angles to a magnetic field) carrying a current = magnetic flux density × current × length', 'N = T × A × m'],
+      ['Transformer voltages', F('<em>V</em><sub>p</sub>', '<em>V</em><sub>s</sub>') + ' = ' + F('<em>n</em><sub>p</sub>', '<em>n</em><sub>s</sub>'), 1, 'p.d. across primary coil ÷ p.d. across secondary coil = number of turns in primary coil ÷ number of turns in secondary coil', 'V ÷ V = turns ÷ turns (no unit)'],
+      ['Ideal transformer power', '<em>V</em><sub>s</sub> <em>I</em><sub>s</sub> = <em>V</em><sub>p</sub> <em>I</em><sub>p</sub>', 1, 'p.d. across secondary × current in secondary = p.d. across primary × current in primary', 'V × A = V × A']]]
+  ];
+  const head = document.createElement('div'); head.className = 'ds-h';
+  head.innerHTML = '<div class="ds-t"><b>Physics Equations Sheet</b><span>AQA GCSE · 2026</span></div><div class="ds-seg" role="group" aria-label="Also show"><em>Also show</em><button type="button" data-c="w" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></i>Words</button><button type="button" data-c="u" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></i>Units</button></div>';
+  const tabs = document.createElement('div'); tabs.className = 'ds-tabs'; tabs.setAttribute('role', 'tablist');
+  const colh = document.createElement('div'); colh.className = 'ds-r ds-colh';
+  const body = document.createElement('div'); body.className = 'ds-body';
+  box.appendChild(head); box.appendChild(tabs); box.appendChild(colh); box.appendChild(body);
+  let cur = 0; const on = { s: 1, w: 0, u: 0 };
+  const LAB = { s: 'Symbols', w: 'Words', u: 'Units' }, IDX = { s: 1, w: 3, u: 4 }, WID = { s: 'minmax(0,1fr)', w: 'minmax(0,1.9fr)', u: 'minmax(0,1.2fr)' };
+  const cols = () => ['s', 'w', 'u'].filter((k) => on[k]);
+  const draw = () => {
+    const cs = cols(), tpl = 'minmax(0,1fr) ' + cs.map((k) => WID[k]).join(' ');
+    box.dataset.cols = cs.join('');
+    colh.style.gridTemplateColumns = tpl; colh.innerHTML = '<span></span>' + cs.map((k) => '<span>' + LAB[k] + '</span>').join('');
+    body.innerHTML = '';
+    S[cur][1].forEach((r) => { const d = document.createElement('div'); d.className = 'ds-r'; d.style.gridTemplateColumns = tpl;
+      d.innerHTML = '<span class="ds-w">' + (r[2] ? '<span class="ds-ht">HT</span>' : '') + '<span>' + r[0] + '</span></span>' + cs.map((k) => { const tx = /^(efficiency|magnification) =/.test(r[1]); if (k === 'w' && tx) return ''; return '<span class="ds-f ds-' + k + (k === 's' && tx ? ' ds-tx' : '') + '"' + (k === 's' && tx && cs.indexOf('w') > -1 ? ' style="grid-column: span 2"' : '') + '>' + r[IDX[k]] + '</span>'; }).join(''); body.appendChild(d); });
+  };
+  const show = (i) => { cur = i; Array.prototype.forEach.call(tabs.children, (b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i ? 'true' : 'false'); }); body.scrollTop = 0; draw(); };
+  S.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ds-tab'; b.setAttribute('role', 'tab'); b.textContent = s[0]; b.addEventListener('click', () => show(i)); tabs.appendChild(b); });
+  head.querySelectorAll('.ds-seg button').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.c;   /* symbols always stay; words and units are ticked on or off */
+    on[k] = on[k] ? 0 : 1; b.classList.toggle('on', !!on[k]); b.setAttribute('aria-pressed', on[k] ? 'true' : 'false'); draw(); }));
+  show(0);
+};
+/* make the pop-out exactly the size of the periodic-table pop-out */
+window.LLDSSize = function (pop) {
+  const pt = document.getElementById('pt-pop'); if (!pt || !pop) return;
+  const was = pt.hidden, vis = pt.style.visibility; pt.hidden = false; pt.style.visibility = 'hidden';
+  const w = pt.offsetWidth, h = pt.offsetHeight; pt.hidden = was; pt.style.visibility = vis;
+  if (w > 0) { pop.style.width = w + 'px'; pop.style.height = h + 'px'; }
+};
+
+</script>
+
+<script>
+/* keep the screen awake (Screen Wake Lock). It is released by the browser when the tab is hidden, so ask again whenever it comes back or the user touches the page. */
+(function () {
+  if (!('wakeLock' in navigator)) return;
+  let lock = null, busy = false;
+  const grab = async () => {
+    if (busy || document.hidden || (lock && !lock.released)) return;
+    busy = true;
+    try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch (e) {}
+    busy = false;
+  };
+  document.addEventListener('visibilitychange', grab);
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((t) => document.addEventListener(t, grab, { passive: true }));
+  addEventListener('focus', grab); addEventListener('pageshow', grab);
+  setInterval(grab, 20000); grab();
+})();
 </script>
 </body>
 </html>

@@ -2379,6 +2379,8 @@ body.so-open #link-pill, body:has(.modal:not([hidden])) #link-pill { visibility:
   background: linear-gradient(135deg, rgba(20,20,20,0.95) 0%, rgba(20,20,20,0.5) 55%, rgba(20,20,20,0.85) 100%); box-shadow: 0 3px 10px rgba(191,175,250,0.16), inset 0 1px 0 rgb(20,20,20); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);}
 .dg-xq .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; transition: transform .16s ease;}
 .dg-xq:hover .ic { transform: scale(1.35); color: rgb(246,141,156);}
+#diag-modal .dg-xq:not(#z):not(#y), #diag-modal .dg-xq:hover:not(#z):not(#y), #diag-modal .dg-xq:focus:not(#z):not(#y) { background: transparent !important; box-shadow: none !important; filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; outline: none !important; -webkit-tap-highlight-color: transparent;}
+#diag-modal .dg-xq:not(#z):not(#y) .ic { filter: none !important; drop-shadow: none;}
 .dg-q.dragging { opacity: 1 !important; background: rgb(20,20,20) !important; z-index: 9 !important;}
 #diag-modal .dg-q { transition: background .2s, border-color .2s;}
 #diag-modal .dg-q.t-text { background: rgb(26,32,39) !important; border-color: rgb(36,50,68) !important;}
@@ -2424,7 +2426,19 @@ window.ic = (n) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (
 })();
 
 </script>
-<style>html{color-scheme:dark;fill:rgb(235,235,235)} svg.lle,.logo,.emoji svg,.pt-c,.pt-big,.pt-legend i{fill:#000}</style>
+<style>html{color-scheme:dark;fill:rgb(235,235,235)} svg.lle,.logo,.emoji svg,.pt-c,.pt-big,.pt-legend i{fill:#000}
+/* ===== diagnostics are full-screen pages now (not pop-outs), with the usual cross top right ===== */
+@media screen {
+html #diag-modal.modal:not(#z):not(#y) { position: fixed !important; inset: 0 !important; padding: 0 !important; margin: 0 !important; overflow: hidden !important; z-index: 1400 !important; background: var(--pop-bg, rgb(74,34,44)) !important;}
+html #diag-modal.modal[hidden]:not(#z):not(#y) { display: none !important;}
+html #diag-modal.modal:not([hidden]):not(#z):not(#y) { display: block !important;}
+html #diag-modal.modal:not(#z):not(#y) > .modal-card { position: absolute !important; inset: 0 !important; width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important; margin: 0 !important; border-radius: 0 !important; box-sizing: border-box !important; overflow-y: auto !important; padding: 26px max(20px, calc((100vw - 1200px) / 2)) 56px !important; background: var(--pop-bg, rgb(74,34,44)) !important; box-shadow: none !important; border: 0 !important;}
+html #diag-modal #dg-fsx:not(#z):not(#y) { position: fixed !important; top: 18px !important; right: 22px !important; z-index: 5; width: 44px !important; height: 44px !important; min-width: 44px !important; background: rgba(0,0,0,0.25) !important; box-shadow: none !important; color: rgb(255,226,231) !important; display: inline-flex !important;}
+html #diag-modal #dg-fsx:hover:not(#z):not(#y) { background: rgb(158,60,76) !important; color: #fff !important; transform: scale(1.1);}
+html #diag-modal #dg-fsx .ic { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round;}
+html #diag-modal .dg-head:not(#z) { padding-right: 64px !important;}
+}
+</style>
 </head>
 <body>
 
@@ -2740,6 +2754,48 @@ window.LB = (function () {
     ctx.restore();
   }
 
+
+  /* TRUE / FALSE answers: the cover boxes must all be the same length, so the width of a box never gives the answer away.
+     Text positions come from the PDF itself (read once per page); the covers are widened to the size of the longest one. */
+  const TFC = new WeakMap(), TFW = new Set();
+  function tfItems(page) {
+    const doc = window.__lbDoc; if (!doc || !doc.getPage) return null;
+    let m = TFC.get(doc); if (!m) { m = new Map(); TFC.set(doc, m); }
+    if (m.has(page)) { const v = m.get(page); return Array.isArray(v) ? v : null; }
+    m.set(page, 0);
+    doc.getPage(page).then((p) => { const vp = p.getViewport({ scale: 1 }); return p.getTextContent().then((tc) => {
+      const items = []; tc.items.forEach((it) => { const t = (it.str || '').trim(); if (!it.transform || !/^(true|false)(\b|$)/i.test(t)) return;
+        const T = it.transform, h = Math.abs(it.height || 10), w = Math.abs(it.width || 0); if (!w) return;
+        items.push({ t: /^(true|false)\s*[.!]?$/i.test(t) ? t.replace(/[.!\s]/g, '').toLowerCase() : 'long', cx: (T[4] + w / 2) / vp.width, cy: 1 - (T[5] + h * .35) / vp.height, w: w / vp.width }); });
+      m.set(page, items); if (items.length) window.dispatchEvent(new CustomEvent('ll-tf', { detail: { page } }));
+    }); }).catch(() => m.set(page, []));
+    return null;
+  }
+  function tfEqual(boxes, items) {
+    const out = boxes.map((b) => Object.assign({}, b)), tf = []; items = items || [];
+    items.forEach((it) => { const lx = it.cx - it.w / 2 + .004, b = out.find((q) => !q.__t && lx >= q.x - .004 && lx <= q.x + q.w && it.cy >= q.y && it.cy <= q.y + q.h); if (b) { b.__t = it.t; tf.push(b); } });
+    if (tf.length < 1) {   /* the PDF's text could not be read: treat short answers that start at the same place down a page as one True/False column */
+      const grp = []; out.filter((b) => b.w <= .14 && b.h <= .045).forEach((b) => { const g = grp.find((q) => Math.abs(q[0].x - b.x) < .012); if (g) g.push(b); else grp.push([b]); });
+      grp.forEach((g) => { if (g.length >= 2) g.forEach((b) => tf.push(b)); });
+      if (tf.length < 2) return boxes;
+    }
+    const target = Math.max.apply(null, tf.map((b) => (b.__t === 'true' ? b.w * 1.3 : b.w)));
+    tf.forEach((b) => {
+      let w = Math.min(target, 1 - b.x - .004);
+      out.forEach((o) => { if (o !== b && o.x > b.x + b.w * .5 && o.y < b.y + b.h && o.y + o.h > b.y) w = Math.min(w, o.x - b.x - .004); });   // never run over other red text beside it
+      if (w > b.w) b.w = w;
+    });
+    /* same height too, centred on each answer's own line */
+    const mh = Math.max.apply(null, tf.map((b) => b.h));
+    tf.forEach((b) => { if (b.h < mh) { const cy = b.y + b.h / 2; b.h = mh; b.y = Math.max(0, Math.min(1 - mh, cy - mh / 2)); } });
+    return out;
+  }
+  window.addEventListener('ll-tf', (e) => {
+    const pg = e.detail && e.detail.page;
+    TFW.forEach((cv) => { const st = states.get(cv); if (!st || st.page !== pg || st.tf) return; st.tf = 1;
+      const nb = tfEqual(st.orig, tfItems(pg)); if (nb === st.orig) return;
+      const ctx = cv.getContext('2d'); ctx.drawImage(st.clean, 0, 0); st.boxes = nb; nb.forEach((b) => { if (!isRev(st.page, b)) blurBox(ctx, st.clean, b, cv.width, cv.height); }); });
+  });
   return {
     reset() { revealed.clear(); boxCache.clear(); },
     boxes(cv) { try { const b = analyse(cv); return { boxes: b.slice(), hasDiagram: !!b.hasDiagram }; } catch (_) { return { boxes: [], hasDiagram: false }; } },
@@ -2760,9 +2816,9 @@ window.LB = (function () {
         const ck = gen + ':' + page; let hit = boxCache.get(ck);
         /* keep the boxes steady while zooming, but redo them if the first look was at a small size (analysis reads up to 1100 px wide) */
         if (!hit || (hit.w < 1000 && cv.width > hit.w * 1.2)) { hit = { boxes: analyse(cv), w: cv.width }; boxCache.set(ck, hit); }
-        const boxes = hit.boxes;
+        const ti = tfItems(page), boxes = tfEqual(hit.boxes, ti);
         const ctx = cv.getContext('2d');
-        states.set(cv, { page, clean, boxes });
+        states.set(cv, { page, clean, boxes, orig: hit.boxes, tf: ti ? 1 : 0 }); TFW.add(cv);
         boxes.forEach((b) => { if (!isRev(page, b)) blurBox(ctx, clean, b, cv.width, cv.height); });
       } catch (e) { console.warn('labbook', e); }
     },
@@ -2921,11 +2977,16 @@ window.PV = function (o) {
       if (!S.lock) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
     });
   }, { passive: true });
-  new ResizeObserver(() => { if (!S.doc || area.clientWidth < 80) return; clearTimeout(S.rt); S.rt = setTimeout(() => { layout(); render(); }, 120); }).observe(area);
+  new ResizeObserver(() => {
+    if (!S.doc || area.clientWidth < 80) return;
+    // the scroll bars appearing / disappearing while zooming resizes the viewer: re-lay the pages out, but keep the spot being looked at fixed (otherwise the view jumps by several pages)
+    const keep = (S.pin && S.pin.ax != null) ? { ax: S.pin.ax, ay: S.pin.ay } : { ax: area.clientWidth / 2, ay: area.clientHeight * .33 };
+    clearTimeout(S.rt); S.rt = setTimeout(() => { const g2 = grab(keep.ax, keep.ay); layout(); if (g2) put(g2); render(); }, 120);
+  }).observe(area);
 
   return {
     get zoom() { return S.zoom; }, get cur() { return S.cur; }, get doc() { return S.doc; },
-    async setDoc(doc, start) {
+    async setDoc(doc, start) { window.__lbDoc = doc;
       const g = ++S.gen; S.doc = doc; S.sizes = []; S.els = []; S.token.clear(); host.innerHTML = '';
       for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); if (g !== S.gen) return; const v = p.getViewport({ scale: 1 }); S.sizes.push([v.width, v.height]); }
       S.els = S.sizes.map(() => { const d = document.createElement('div'); d.className = 'pv-page'; d.style.marginBottom = GAP + 'px'; d.appendChild(document.createElement('canvas')); host.appendChild(d); return d; });
@@ -3095,6 +3156,11 @@ window.PV = function (o) {
     eb2.addEventListener('click', (e) => { e.stopPropagation(); const t = $('edit-students'); if (t) t.click(); });
     document.addEventListener('click', () => { menu.hidden = true; });
     ao.appendChild(ew);
+    const t9 = document.createElement('button'); t9.type = 'button'; t9.className = 'btn so-act so-t9'; t9.id = 'so-t9'; t9.title = 'Edit 9s on the tiles'; t9.setAttribute('aria-label', 'Edit 9s on the tiles'); t9.setAttribute('aria-pressed', 'false');
+    t9.innerHTML = '<span class="t9-sw"><i></i></span><span class="t9-n">9</span>';
+    t9.addEventListener('click', (e) => { e.stopPropagation(); const on = !roster9().classList.contains('edit9'); roster9().classList.toggle('edit9', on); t9.classList.toggle('on', on); t9.setAttribute('aria-pressed', String(on)); t9.title = on ? 'Editing 9s on the tiles: click to switch off' : 'Edit 9s on the tiles'; });
+    function roster9() { return document.getElementById('roster'); }
+    ao.appendChild(t9);
     const aw = document.createElement('button'); aw.type = 'button'; aw.className = 'btn so-act'; aw.title = 'Award 9s to everyone'; aw.setAttribute('aria-label', 'Award 9s to everyone');
     aw.innerHTML = ic('<path d="M12 4l2.4 5 5.4.7-4 3.7 1 5.4L12 16.1 7.2 18.8l1-5.4-4-3.7 5.4-.7z"/>');
     aw.addEventListener('click', () => { if (window.rewardAllActive) window.rewardAllActive(); });
@@ -3159,6 +3225,7 @@ window.PV = function (o) {
 
   <div class="modal" id="diag-modal" hidden>
     <div class="modal-card diag-card" role="dialog" aria-modal="true" aria-label="Diagnostics"><div id="diag-body"></div></div>
+    <button type="button" class="btn xclose" id="dg-fsx" aria-label="Close" title="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
 
   <div class="modal" id="co-modal" hidden>
@@ -4260,12 +4327,15 @@ window.PV = function (o) {
     window.zoomBy = (factor) => setZoom(zNow() * factor, null, null, true);
     window.resetZoom = () => { setZoom(1, null, null, true); canvasContainer.scrollLeft = 0; };
 
-    let zWheelAt = 0;
+    let zWheelAt = 0, zKeyAt = 0;   /* Windows touchpads press and release Ctrl around a pinch: the plain wheel events either side of it must not scroll the booklet */
+    window.addEventListener('keydown', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
+    window.addEventListener('keyup', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
     canvasContainer.addEventListener('wheel', (e) => {
-      if (e.ctrlKey) {
+      if (e.ctrlKey) {   // pinch on a Windows / Chrome touchpad arrives as Ctrl + wheel: one smooth, capped step per event
         e.preventDefault(); zWheelAt = performance.now();
-        setZoom(zNow() * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY, true);
-      } else if (performance.now() - zWheelAt < 300) {
+        const dy = (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY), step = Math.max(-18, Math.min(18, dy));
+        setZoom(zNow() * Math.exp(-step * 0.008), e.clientX, e.clientY, true);
+      } else if (performance.now() - zWheelAt < 750 || performance.now() - zKeyAt < 750) {
         e.preventDefault();   /* a pinch on a touchpad also sends a little ordinary scrolling: ignore it while zooming, so the page doesn't drift */
       }
     }, { passive: false });
@@ -4666,14 +4736,14 @@ window.PV = function (o) {
         for (let i = 1; i <= doc.numPages; i++) {
           const pg = await doc.getPage(i); if (pg.rotate % 360) continue;
           const v = pg.view, H = v[3] - v[1], tc = await pg.getTextContent(), marg = [];
-          for (const it of tc.items) { const t = it.str || ''; if (!t.trim()) continue; const y = it.transform[5] - v[1]; if (y < H * 0.09 || y > H * 0.93) marg.push({ it, t, y }); }
+          for (const it of tc.items) { const t = it.str || ''; if (!t.trim()) continue; const y = it.transform[5] - v[1]; if (y < H * 0.11 || y > H * 0.92) marg.push({ it, t, y }); }
           const add = (it, y, from, len) => { const h = it.height || Math.abs(it.transform[3]) || 10, w = it.width || h * len * 0.6, x0 = it.transform[4] + w * (from / Math.max(1, len)) + (from ? 1 : 0); if (!hits[i]) { hits[i] = []; pagesHit++; } hits[i].push({ x: x0, y: it.transform[5], w: it.transform[4] + w - x0, h }); };
           const done = [];
           marg.forEach((m) => { const t = m.t.trim(); if (RE.test(t)) { add(m.it, m.y, 0, m.t.length); done.push(m); } else { const k = TR.exec(m.t); if (k && k.index > 0) { add(m.it, m.y, k.index + 1.5, m.t.length); done.push(m); } } });
           /* "Page", "of" and "/" printed as their own pieces next to a number */
           if (done.length) marg.forEach((m) => { if (done.indexOf(m) < 0 && /^\s*(page|of|\/)\s*$/i.test(m.t) && done.some((d) => Math.abs(d.y - m.y) < 3)) add(m.it, m.y, 0, m.t.length); });
         }
-        if (!pagesHit || pagesHit < Math.min(2, doc.numPages) || pagesHit < Math.floor(doc.numPages * 0.3)) return bytes;
+        if (!pagesHit) return bytes;   /* any printed page number found is removed, however few pages carry one */
         const pd = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true }), white = PDFLib.rgb(1, 1, 1);
         Object.keys(hits).forEach((k) => { const page = pd.getPage(Number(k) - 1); hits[k].forEach((r) => page.drawRectangle({ x: r.x - 3, y: r.y - r.h * 0.3, width: r.w + 6, height: r.h * 1.35, color: white, borderWidth: 0 })); });
         return await pd.save();
@@ -4852,7 +4922,8 @@ window.PV = function (o) {
       card.innerHTML = `<i class="bb b1"></i><i class="bb b2"></i><i class="bb b3"></i>
         <span class="emoji">${LLE.html(emoji, 28)}</span>
         <span class="student-name">${esc(name)}</span>
-        <span class="score ${justRewarded ? 'pop' : ''}"><span class="num">${stars}</span><span class="lbl">9s</span></span>`;
+        <span class="score ${justRewarded ? 'pop' : ''}"><span class="num">${stars}</span><span class="lbl">9s</span></span>
+        <span class="e9"><button type="button" class="e9ed" data-d="edit" aria-label="Edit ${esc(name)}" title="Edit name or delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3"/></svg></button><button type="button" class="e9b" data-d="-1" aria-label="Take a 9 off ${esc(name)}">−</button><button type="button" class="e9b" data-d="1" aria-label="Give ${esc(name)} a 9">+</button></span>`;
       const [pb, pd] = pillColors(name, emoji);
       card.style.setProperty('--pb', pb);
       card.style.setProperty('--pd', pd); { const m = /hsl\(([\d.]+) /.exec(pb), h = m ? Math.round(+m[1]) : 200;
@@ -4904,9 +4975,41 @@ window.PV = function (o) {
     setView(savedTab);
     window.addEventListener('resize', layoutRoster);
 
+    /* edit one student from their tile: rename or delete */
+    const tEd = document.createElement('div'); tEd.id = 'tile-ed'; tEd.hidden = true;
+    tEd.innerHTML = '<input id="te-name" type="text" maxlength="40" spellcheck="false" aria-label="Student name"><button type="button" class="btn te-del">Delete student</button>';
+    document.body.appendChild(tEd); let tEdId = null;
+    function openTileEd(card) { tEdId = card.dataset.id; const st = previousRoster[tEdId] || {}; const r = card.getBoundingClientRect();
+      tEd.hidden = false; tEd.querySelector('#te-name').value = st.name || ''; tEd.style.left = Math.max(8, Math.min(r.left, innerWidth - 296)) + 'px'; tEd.style.top = Math.min(r.bottom + 6, innerHeight - 130) + 'px'; tEd.querySelector('#te-name').focus(); tEd.querySelector('#te-name').select(); }
+    function saveTileEd() { const nm = tEd.querySelector('#te-name').value.trim().slice(0, 40); const st = previousRoster[tEdId] || {}; if (nm && tEdId && nm !== st.name) update(cp(`students/${tEdId}`), { name: nm }).catch((err) => alert('Could not save: ' + err.message)); }
+    function closeTileEd(save) { if (tEd.hidden) return; if (save) saveTileEd(); tEd.hidden = true; }
+    tEd.addEventListener('click', (e) => {
+      if (e.target.closest('.te-del')) { const st = previousRoster[tEdId] || {}; if (!confirm(`Remove ${st.name || 'this student'} from the class? Their 9s will be lost.`)) return; update(ref(db, `classes/${classCode}`), { [`students/${tEdId}`]: null }).catch((err) => alert('Could not remove: ' + err.message)); tEd.hidden = true; }
+    });
+    document.addEventListener('pointerdown', (e) => { if (!tEd.hidden && !tEd.contains(e.target) && !e.target.closest('.e9ed')) closeTileEd(true); }, true);
+    tEd.addEventListener('keydown', (e) => { if (e.key === 'Enter') closeTileEd(true); if (e.key === 'Escape') tEd.hidden = true; });
+    /* while the pencil is on, the class name sits above the students and can be renamed in place */
+    window.__ensureCed = function () {
+      let w = document.getElementById('cls-ed');
+      if (!w) { w = document.createElement('div'); w.id = 'cls-ed'; w.innerHTML = '<input id="ce-name" type="text" maxlength="30" spellcheck="false" aria-label="Class name" placeholder="Class name"><button type="button" class="btn ce-btn ce-clear">Clear 9s &amp; booklet</button><button type="button" class="btn ce-btn ce-del">Delete class</button>'; roster.parentElement.insertBefore(w, roster);
+        w.querySelector('.ce-clear').addEventListener('click', () => { const t = document.getElementById('es-clear'); if (t) t.click(); });
+        w.querySelector('.ce-del').addEventListener('click', () => { const t = document.getElementById('es-delete'); if (t) t.click(); });
+        const inp = w.querySelector('input'); const commit = () => { const nn = inp.value.trim().slice(0, 30), c0 = currentClass(); if (c0 && nn && nn !== c0.name) renameClass(nn); else if (c0) inp.value = c0.name; };
+        inp.addEventListener('blur', commit); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { const c0 = currentClass(); inp.value = c0 ? c0.name : ''; inp.blur(); } }); }
+      const c = currentClass(); const inp = w.querySelector('input'); if (c && document.activeElement !== inp) inp.value = c.name;
+    };
     roster.addEventListener('click', (e) => {
       const card = e.target.closest('.card');
-      if (card) sendReward(card.dataset.id);
+      if (!card) return;
+      if (roster.classList.contains('edit9')) {
+        const eb = e.target.closest('.e9ed');
+        if (eb) { openTileEd(card); return; }
+        const b = e.target.closest('.e9b');
+        if (b) { const id = card.dataset.id, cur = previousRoster[id]?.stars || 0, nv = Math.max(0, Math.min(9999, cur + Number(b.dataset.d)));
+          if (nv !== cur) { previousRoster[id] = Object.assign({}, previousRoster[id], { stars: nv }); update(cp(`students/${id}`), { stars: nv }); } }
+        return;
+      }
+      sendReward(card.dataset.id);
     });
 
     /* Edit list: rename, correct 9s, or remove students from this session */
@@ -5195,6 +5298,8 @@ window.PV = function (o) {
     function attach() {
       detach();
       unsubs.push(onValue(cp('session/soloWork'), handleSolo, dbError));
+      window.__flatSet = (v) => set(cp('session/flatMode'), v).catch(() => { if (!window.__flatWarned) { window.__flatWarned = true; alert('Flat tablets needs one new line in the database rules, under session, next to "labbook":\n\n"flatMode": { ".validate": "newData.isString() && (newData.val() === \'on\' || newData.val() === \'choice\' || newData.val() === \'off\')" }\n\nPublish database.rules.json, then try again.'); } });
+      unsubs.push(onValue(cp('session/flatMode'), (sn) => { const v = sn.val(); window.__flatMode = v === true || v === 'on' ? 'on' : v === 'choice' ? 'choice' : 'off'; window.dispatchEvent(new Event('ll-flat')); }, dbError));
       unsubs.push(onValue(cp('session/labReveal'), (snap) => { window.__labReveal = !!snap.val(); document.dispatchEvent(new Event('labreveal')); }, dbError));
       unsubs.push(onValue(cp('session/timer'), handleTimer, dbError));
       unsubs.push(onValue(cp('students'), handleStudents, dbError));
@@ -5206,7 +5311,7 @@ window.PV = function (o) {
        GCSE equivalences and (when synonyms.json is found next to this page) a full WordNet synonym dictionary, with spelling slips
        forgiven. Anything marked by a looser rule is flagged so it can be checked in the results list. */
     const SUBSUP = { '₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-','₊':'+','₋':'-' };
-    const D_NUMW = { zero:'0', one:'1', two:'2', three:'3', four:'4', five:'5', six:'6', seven:'7', eight:'8', nine:'9', ten:'10', eleven:'11', twelve:'12', thirteen:'13', fourteen:'14', fifteen:'15', sixteen:'16', seventeen:'17', eighteen:'18', nineteen:'19', twenty:'20', single:'1' };
+    const D_NUMW = { zero:'0', one:'1', two:'2', three:'3', four:'4', five:'5', six:'6', seven:'7', eight:'8', nine:'9', ten:'10', eleven:'11', twelve:'12', thirteen:'13', fourteen:'14', fifteen:'15', sixteen:'16', seventeen:'17', eighteen:'18', nineteen:'19', twenty:'20', thirty:'30', forty:'40', fifty:'50', sixty:'60', seventy:'70', eighty:'80', ninety:'90', single:'1' };
     const D_STOP = new Set('a an the of to in on at by for with from as is are was were be been being am it its this that these those there their they them he she we you i and or but so than then also very just really quite which who whom whose what when where while do does did done go goes going went get gets getting got become becomes has have had having can could will would should may might must shall if because since too such some any each both'.split(' '));
     const D_NEG = new Set(['not', 'no', 'never', 'cannot', 'cant', 'dont', 'doesnt', 'didnt', 'isnt', 'arent', 'wont', 'wouldnt', 'shouldnt', 'without', 'neither', 'nor', 'none', 'nothing', 'nt']);
     const D_IRR = { ran:'run', gave:'give', given:'give', took:'take', taken:'take', made:'make', lost:'lose', froze:'freeze', frozen:'freeze', began:'begin', begun:'begin', fell:'fall', fallen:'fall', grew:'grow', grown:'grow', went:'go', gone:'go', got:'get', shrank:'shrink', shrunk:'shrink', broke:'break', broken:'break', sank:'sink', rose:'rise', risen:'rise', burnt:'burn', held:'hold', kept:'keep', left:'leave', saw:'see', seen:'see', shook:'shake', shaken:'shake', flew:'fly', swam:'swim', drew:'draw', drawn:'draw', ate:'eat', eaten:'eat', better:'good', worse:'bad', less:'little', more:'much', fewer:'few', atoms:'atom', electrons:'electron', people:'person', lives:'life', leaves:'leaf', gases:'gas', bonds:'bond' };
@@ -5323,7 +5428,9 @@ further farther far distant distance`;
       s = s.replace(/\b(?:isnt|arent|not|less)(?: \w+)?(?: as| so)? (?:strong|strongly)\b/g, ' weaker ')
         .replace(/\blet go\b|\bget rid of\b|\b(?:give|gives|giving|gave|given) (?:up|away)\b/g, ' lose ')
         .replace(/\b(group|period|year|stage|figure|fig|table|question|chapter|page|step|part)\s+(\d+)\b/g, '$1$2');   // “group 1” is a name, not a quantity
-      const toks = s.split(/\s+/).filter(Boolean).map((w) => D_NUMW[w] || w);
+      s = s.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]+(one|two|three|four|five|six|seven|eight|nine)\b/g, (m, t, u) => ' ' + (+D_NUMW[t] + +D_NUMW[u]) + ' ');   // "twenty one" / "twenty-one" = 21
+      let toks = s.split(/\s+/).filter(Boolean).map((w) => D_NUMW[w] || w);
+      { const o = []; toks.forEach((w) => { if (w === 'hundred' || w === 'thousand') { const mult = w === 'hundred' ? 100 : 1000, p = o[o.length - 1]; if (/^\d+$/.test(p || '')) o[o.length - 1] = String(+p * mult); else if (p === 'a') { o.pop(); o.push(String(mult)); } else o.push(w); } else o.push(w); }); toks = o; }   // "two hundred" = 200, "a thousand" = 1000
       // very common slip in science answers: "loose" for "lose" ("it can loose an electron")
       for (let i = 0; i < toks.length; i++) {
         if (toks[i] === 'loosing') toks[i] = 'losing'; else if (toks[i] === 'looses') toks[i] = 'loses';
@@ -5403,12 +5510,12 @@ further farther far distant distance`;
         if (hi - lo + 1 > need.length * 2 + 4) return;
         const lv = Math.max(...pick.map((p) => p.k.lv));
         const sc = lv * 100 + (hi - lo);
-        if (!best || sc < best.sc) best = { sc, lv, lo, hi, how: pick.filter((p) => p.k.how).map((p) => p.k.how) };
+        if (!best || sc < best.sc) best = { sc, lv, lo, hi, pos, how: pick.filter((p) => p.k.how).map((p) => p.k.how) };
       });
       if (!best) return { ok: false, got: need.length - 1, of: need.length };
       for (let j = Math.max(0, best.lo - 3); j < best.lo; j++) if (D_NEG.has(ans[j])) return { ok: false, neg: true, negAt: j, got: need.length, of: need.length };
       for (let j = best.lo; j <= best.hi; j++) if (D_NEG.has(ans[j]) && !need.some((n) => D_NEG.has(n))) return { ok: false, neg: true, negAt: j, got: need.length, of: need.length };
-      return { ok: true, lv: best.lv, how: best.how, span: [best.lo, best.hi] };
+      return { ok: true, lv: best.lv, how: best.how, span: [best.lo, best.hi], pos: best.pos };
     }
     /* ----- mark-scheme sentences: write a mark point the way it appears in the mark scheme, and the answer is matched by meaning ----- */
     // everyday topic nouns: saying them proves nothing on its own ("outer electron" is in almost every answer), so a mark point also needs its own distinguishing words
@@ -5456,14 +5563,17 @@ further farther far distant distance`;
     function dSubjectRefs(sents, subj, others, spell) {
       let topic = 'S';
       return sents.map((s) => {
-        let ref = false;
+        let ref = false, sawOther = false;
         s.forEach((w, i) => {
           const isSubj = subj.some((n) => { const r = dLink(w, n, spell); return r && r.lv !== 1; });
           const isOther = !isSubj && others.some((n) => { const r = dLink(w, n, false); return r && r.lv === 0; });
+          if (isOther) sawOther = true;
           if (isSubj) { topic = 'S'; ref = true; }
           else if (isOther) { const prev = s.slice(Math.max(0, i - 2), i); if (!prev.some((x) => /^(than|with|vs|versus|compared|and|to)$/.test(x)) && i <= 2) topic = 'O'; }
           else if ((D_PRON.has(w) || dCands(w).some((x) => D_PRON.has(x))) && topic === 'S') ref = true;
         });
+        // note-style answers ("Large surface area, good blood supply") never name the subject, but they are not about anything else either: they count, unless the sentence names the other item being compared
+        if (!ref && topic === 'S' && !sawOther) ref = true;
         // “lithium is LESS reactive …” is about the same comparison as “potassium is MORE reactive …”, so a mirrored sentence counts as being about the subject
         if (!ref && dCmp) s.forEach((w, i) => {
           const o = dAntSide(w); if (!o || o[0] !== dCmp.dir[0] || o[1] === dCmp.dir[1]) return;
@@ -5556,6 +5666,7 @@ further farther far distant distance`;
     function dParseNum(s) {
       let t = String(s == null ? '' : s).trim().toLowerCase();
       if (D_NUMW[t]) return +D_NUMW[t];
+      if (!/^[-+.\d]/.test(t)) { const k = dTok(t); if (k.length === 1 && /^\d+$/.test(k[0])) return +k[0]; }   // number words like “twenty one”
       t = t.replace(/[−–—]/g, '-').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/×\s*10\s*\^?\s*(-?\d+)/gi, 'e$1');
       const m = t.match(/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)/i);
       if (m) return parseFloat(m[1]);
@@ -5620,7 +5731,7 @@ further farther far distant distance`;
         const at = (win0, p, two) => { const L0 = sents[win0] ? sents[win0].length : 0; return p < L0 || !two ? [win0, p] : [win0 + 1, p - L0]; };
         const loc = (p) => { const s = sentOf(p); return [s, p - offs[s]]; };
         ev.ptoks = acc.map((line) => [...new Set(dTok(line.replace(/\//g, ' ')).filter((w) => !D_STOP.has(w) && !D_LOW.has(w) && ![...qSet].some((qt) => { const r = dLink(w, qt, false); return r && r.lv === 0; })))]); ev.spell = spell; ev.refs = refs;
-        const usedSp = new Set(), overUsed = (sp) => { for (let p = sp[0]; p <= sp[1]; p++) if (usedSp.has(p)) return true; return false; };   // one stretch of the answer cannot earn two marks
+        const usedSp = new Set(), overUsed = (pos) => pos.filter((p) => usedSp.has(p)).length >= Math.min(2, pos.length);   // the same words cannot earn two marks (judged on the words each mark actually uses, so a mark that reaches across a sentence does not block the points in between; one shared word such as “walls” is fine)
         acc.forEach((line, n) => {
           let best = null, near = false; const negs = [];
           if (!line.includes('/') && dTok(line).length >= 5) {   // a mark-scheme sentence: match by meaning
@@ -5634,12 +5745,12 @@ further farther far distant distance`;
             const ph = dTok(alt); if (!ph.length) return;
             const r = dFindPhrase(flat, ph, spell);
             if (r.ok && refs) { const a = sentOf(r.span[0]), b2 = sentOf(r.span[1]); let has = false; for (let j = Math.max(0, a - 1); j <= b2; j++) if (refs[j]) has = true; if (!has) { subjMissPts.push(n + 1); return; } }
-            if (r.ok && r.span && overUsed(r.span)) return;
+            if (r.ok && r.pos && overUsed(r.pos)) return;
             if (r.ok) { if (!best || r.lv < best.lv) best = { ...r, ph }; }
             else { if (r.neg && r.negAt != null) negs.push(r.negAt); if (r.neg || (r.of > 1 && r.got / r.of >= 0.5)) near = true; }
           });
           if (best) {
-            if (best.span) for (let p = best.span[0]; p <= best.span[1]; p++) usedSp.add(p);
+            if (best.pos) best.pos.forEach((p) => usedSp.add(p));
             const g = []; for (let p = best.span[0]; p <= best.span[1]; p++) if (!D_STOP.has(flat[p]) && best.ph.some((w) => dLink(flat[p], w, spell))) g.push(loc(p));
             ev.pts.push({ n: n + 1, si: sentOf(best.span[0]), g }); ev.txt[n + 1] = line;
           } else negs.forEach((p) => ev.red.push(loc(p)));
@@ -5844,6 +5955,7 @@ further farther far distant distance`;
     let dUnsubs = [], dSub2 = [], dResLoaded = false;   // never auto-mark until the saved results have arrived, or a fresh mark would overwrite the teacher's changes
     let dPop = '', dView = 'home', dHomeTab = '', dEdit = null, dOpenSid = null, dMsg = '';
     const dModal = document.getElementById('diag-modal');
+    { const fsx = document.getElementById('dg-fsx'); if (fsx) fsx.addEventListener('click', () => dClose()); }
     const dBody = document.getElementById('diag-body');
     const dNewId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const dArr = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map((k) => v[k]) : []);
@@ -6308,8 +6420,30 @@ further farther far distant distance`;
         document.body.appendChild(root);
         let y = M, first = true;
         const newPage = () => { doc.addPage(); y = M; };
+        /* the report is printed on white paper: turn the app's dark panels into pale ones (same hue, light) and light text into dark, leave mid colours (ticks, crosses, amber, green) alone */
+        const toLight = (el) => {
+          const px = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+          const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0; if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; } return [h, s, l]; };
+          const rgb = (h, s, l) => { const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return `rgb(${Math.round(f(0) * 255)},${Math.round(f(8) * 255)},${Math.round(f(4) * 255)})`; };
+          const all = [el, ...el.querySelectorAll('*')];
+          all.forEach((n) => {
+            if (n.closest && n.closest('.dg-sw') && n.closest('.dg-sw') !== n && n.namespaceURI === 'http://www.w3.org/2000/svg') return;
+            const cs = getComputedStyle(n), st = n.style;
+            const bg = px(cs.backgroundColor);
+            if (bg && bg.a > 0.05) { const [h, s, l] = hsl(bg.r, bg.g, bg.b); if (l < 0.4) st.setProperty('background-color', rgb(h, Math.min(s, 0.55), Math.min(0.97, 0.99 - l * 0.55)), 'important'); }
+            if (cs.backgroundImage && cs.backgroundImage !== 'none') st.setProperty('background-image', 'none', 'important');
+            const col = px(cs.color);
+            if (col) { const [h, s, l] = hsl(col.r, col.g, col.b); if (l > 0.62) st.setProperty('color', rgb(h, Math.min(s, 0.3), Math.max(0.1, Math.min(0.3, 1 - l))), 'important'); }
+            ['Top', 'Right', 'Bottom', 'Left'].forEach((sd) => { const bc = px(cs['border' + sd + 'Color']); if (bc && bc.a > 0.05 && parseFloat(cs['border' + sd + 'Width']) > 0) { const [h, s, l] = hsl(bc.r, bc.g, bc.b); if (l < 0.4) st.setProperty('border-' + sd.toLowerCase() + '-color', rgb(h, Math.min(s, 0.3), 0.84), 'important'); } });
+            if (cs.boxShadow && cs.boxShadow !== 'none') st.setProperty('box-shadow', 'none', 'important');
+          });
+        };
         const place = async (el) => {
-          const cv = await window.html2canvas(el, { scale: SC, backgroundColor: '#ffffff', useCORS: true, logging: false });
+          toLight(el);
+          await new Promise((r) => setTimeout(r, 30));   // let the page breathe between chunks so the laptop never locks up
+          /* photograph the report only: html2canvas copies the WHOLE page for every shot (booklet canvases, rail, overlays...), which is what froze the laptop. Keep the styles (head) and the report, skip everything else. */
+          const keepNode = (n) => n.nodeType !== 1 || root.contains(n) || n.contains(root) || !!n.closest('head') || n.tagName === 'STYLE' || n.tagName === 'LINK';
+          const cv = await window.html2canvas(el, { scale: SC, backgroundColor: '#ffffff', useCORS: true, logging: false, imageTimeout: 3000, ignoreElements: (n) => !keepNode(n) });
           const total = cv.height / SC, er = el.getBoundingClientRect();
           const breaks = [...el.querySelectorAll(':scope > .dg-g, :scope > .dg-qhead, :scope > .dg-tw')].map((c) => c.getBoundingClientRect().top - er.top - 8).filter((v) => v > 20);
           let top = 0;
@@ -6333,6 +6467,7 @@ further farther far distant distance`;
         await place(root);
         // one section per question: header, then each student's card
         for (let i = 0; i < a.qs.length; i++) {
+          if (btn) btn.textContent = 'Making PDF… ' + (i + 1) + '/' + a.qs.length;
           root.innerHTML = dQuestionHTML(i); strip();
           const sec = root.querySelector('.dg-qs'); if (!sec) continue;
           if (i > 0 || H - M - y < 70) newPage();
@@ -6689,7 +6824,16 @@ further farther far distant distance`;
       };
       g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
     });
-    function dRedrawEdit() { dBody.__h = null; dBody.innerHTML = dEditHTML(); dAnimIn('edit'); }
+    function dRedrawEdit() {
+      // redraw in place: hold the card's size and every scroll position so adding / removing a question does not make the popout jump
+      const card = dModal.querySelector('.modal-card'), sc = [];
+      for (let n = dBody; n && n !== document.body; n = n.parentElement) if (n.scrollTop) sc.push([n, n.scrollTop]);
+      const h = card ? card.offsetHeight : 0, bh = dBody.offsetHeight;
+      if (card && h) card.style.minHeight = h + 'px'; if (bh) dBody.style.minHeight = bh + 'px';
+      dBody.__h = null; dBody.innerHTML = dEditHTML(); dAnimIn('edit');
+      sc.forEach(([n, t]) => { n.scrollTop = t; });
+      requestAnimationFrame(() => { if (card) card.style.minHeight = ''; dBody.style.minHeight = ''; sc.forEach(([n, t]) => { if (Math.abs(n.scrollTop - t) > 1 && n.scrollHeight - n.clientHeight >= t) n.scrollTop = t; }); });
+    }
     dBody.addEventListener('input', (e) => { const t = e.target; if (t && t.dataset && t.dataset.tm) dTm[t.dataset.tm] = t.value; });
     dBody.addEventListener('click', (e) => { if (e.target.closest('input,select,textarea') && !e.target.closest('button')) return; dActionClick(e); });
     dBody.addEventListener('change', (e) => {
@@ -6711,7 +6855,7 @@ further farther far distant distance`;
       dSyncLive();
     });
     dModal.addEventListener('click', (e) => { if ((dPop || dMenu) && dView === 'results' && !e.target.closest('.dg-menuwrap')) { dPop = ''; dMenu = false; renderDiag(); } }, true);   // a click anywhere else (table, title, margins) closes an open popout
-    dModal.addEventListener('mousedown', (e) => { if (e.target === dModal && dView !== 'edit') dClose(); });
+    dModal.addEventListener('pointerdown', (e) => { if (e.target === dModal) dClose(); });   // click off the card closes it (and saves, via dClose)
     document.getElementById('diag-btn').addEventListener('click', async () => {
       dExitArch(); dView = 'home'; dHomeTab = 'live'; dEdit = null; dPop = ''; dMsg = '';
       dModal.classList.remove('closing'); dModal.hidden = false; dBody.__v = null; renderDiag();
@@ -7782,7 +7926,7 @@ document.getElementById('empty-files')?.addEventListener('click', (e) => {
   if (window.llEngineShow) return;
   const DOC = "<meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light\"><title>Lessonlab Marking Engine</title>\n<meta name=\"claude:viewport-fit-sides\" content=\"cover\">\n\n<style>\n/* one chart: tidy up, route by question type, three markers, one shared dictionary, teacher's last word */\n:root{--bg2:rgb(20,20,20);--g1:rgba(110,88,168,0.55);--g2:rgba(47,97,152,0.45);--g3:rgba(109,76,147,0.42);--g4:rgba(10,90,77,0.42);--g5:rgba(105,51,59,0.35);--fg:rgb(206,202,234);--muted:rgb(158,154,188);--accent:rgb(169,153,255);--tile:rgba(20,20,20,0.42);--tile-line:rgba(20,20,20,0.95);--ib:rgba(20,20,20,0.9);--shadow:rgba(191,175,250,0.2);\n--num:rgba(205,238,220,.78);--sho:rgba(33,50,71,0.82);--lon:rgba(56,47,77,0.88);--out:rgba(19,43,33,0.72);--warn:rgba(46,33,0,0.8);--bad:rgba(68,37,40,0.82);--hub:rgba(42,37,55,0.7);--ink:rgb(187,184,212)}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--bg2:#14112a;--g1:rgba(130,100,230,.5);--g2:rgba(60,120,200,.42);--g3:rgba(150,90,200,.38);--g4:rgba(40,150,140,.36);--g5:rgba(200,90,120,.28);--fg:#ece9ff;--muted:#b3aed6;--accent:#b5a6ff;--tile:rgba(255,255,255,.09);--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--shadow:rgba(0,0,0,.45);--num:rgba(70,150,110,.28);--sho:rgba(80,120,200,.3);--lon:rgba(130,100,220,.32);--out:rgba(70,160,120,.24);--warn:rgba(200,160,50,.26);--bad:rgba(210,80,95,.28);--hub:rgba(150,130,230,.16);--ink:#ece9ff;color-scheme:dark}}\n:root[data-theme=\"dark\"]{--bg2:#14112a;--g1:rgba(130,100,230,.5);--g2:rgba(60,120,200,.42);--g3:rgba(150,90,200,.38);--g4:rgba(40,150,140,.36);--g5:rgba(200,90,120,.28);--fg:#ece9ff;--muted:#b3aed6;--accent:#b5a6ff;--tile:rgba(255,255,255,.09);--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--shadow:rgba(0,0,0,.45);--num:rgba(70,150,110,.28);--sho:rgba(80,120,200,.3);--lon:rgba(130,100,220,.32);--out:rgba(70,160,120,.24);--warn:rgba(200,160,50,.26);--bad:rgba(210,80,95,.28);--hub:rgba(150,130,230,.16);--ink:#ece9ff;color-scheme:dark}\n*{box-sizing:border-box}\nbody{margin:0;background:radial-gradient(520px 420px at 6% 34%,var(--g1),transparent 70%),radial-gradient(560px 460px at 36% 62%,var(--g2),transparent 70%),radial-gradient(620px 480px at 70% 30%,var(--g3),transparent 70%),radial-gradient(520px 420px at 96% 72%,var(--g4),transparent 70%),radial-gradient(700px 380px at 50% -6%,var(--g5),transparent 70%),var(--bg2);background-repeat:no-repeat;background-attachment:fixed;color:var(--fg);font:400 16px/1.5 Arial,Helvetica,sans-serif;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}\nmain{max-width:1040px;margin:0 auto}\nh1{font-size:clamp(1.7rem,4vw,2.3rem);line-height:1.1;margin:0 0 6px;text-wrap:balance}\np{margin:0 0 16px;color:var(--muted);max-width:60ch}\n.scroll{overflow-x:auto;padding-bottom:6px}\nsvg{display:block;width:100%;max-width:800px;min-width:600px;height:auto;aspect-ratio:1/1;color:var(--ink)}\n.tl .b{fill:var(--tile);stroke:var(--tile-line);stroke-width:1.4;filter:url(#sd)}\n.tl .sh{fill:url(#sheen);pointer-events:none}\n.tl.num .b{fill:var(--num)}.tl.sho .b{fill:var(--sho)}.tl.lon .b{fill:var(--lon)}.tl.out .b{fill:var(--out)}.tl.warn .b{fill:var(--warn)}.tl.bad .b{fill:var(--bad)}.tl.hub .b{fill:var(--hub)}\n.ib{fill:var(--ib);stroke:var(--tile-line);stroke-width:1.2}\n.ip{fill:none;stroke:var(--ink);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}\n.t{font-size:14.5px;fill:var(--fg)} .s{font-size:11.5px;fill:var(--muted)} .lb{font-size:11px;fill:var(--muted)}\n.ar{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;opacity:.8} .dsh{stroke-dasharray:6 5}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]) .tl .sh{opacity:.25}}\n:root[data-theme=\"dark\"] .tl .sh{opacity:.25}\n.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}\n.ttl{font-size:30px;font-weight:700;fill:var(--fg)}\n.fr{fill:none;stroke:var(--fg);stroke-opacity:.28;stroke-width:1.5}\n.dv{stroke:var(--fg);stroke-opacity:.16;stroke-width:1}\n.dvd{stroke:var(--fg);stroke-opacity:.4;stroke-width:1.5;stroke-dasharray:6 6;stroke-linecap:round}\n.sl{fill:var(--sl)}.sr2{fill:var(--sr)}\n:root{--sl:rgba(176,150,245,.16);--sr:rgba(110,210,195,.2)}\n@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){--sl:rgba(130,100,230,.16);--sr:rgba(40,150,140,.2)}}\n:root[data-theme=\"dark\"]{--sl:rgba(130,100,230,.16);--sr:rgba(40,150,140,.2)}\n.sl{fill:#0a0a0f}.sr2{fill:#bcbcc3}\n.fr{stroke:#8a879c;stroke-opacity:.7}\n.dvd{stroke:#fff;stroke-opacity:1;stroke-width:9;stroke-dasharray:18 12;stroke-linecap:butt}\n.dk{--fg:#f3f1ff;--muted:#bdb9dc;--ink:#e9e6ff;--tile:#3d3d46;--tile-line:rgba(255,255,255,.22);--ib:rgba(255,255,255,.16);--hub:#2b2b32;--bad:#3d3d46}\n.dk .tl .sh{opacity:.22}\n.dk .dv{stroke:#fff;stroke-opacity:.2}\n.grp{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.3);stroke-width:1.3}\n.lt{--fg:#241f45;--muted:#5d5880;--ink:#3a3658;--tile:rgba(255,255,255,.95);--tile-line:rgba(90,75,170,.22);--ib:#f1eefb;--out:rgba(205,238,220,.95);--warn:rgba(255,238,190,.95);--bad:rgba(255,215,220,.95)}\n.lt .tl .sh{opacity:.6}\n.lt .dv{stroke:#241f45;stroke-opacity:.16}\n.xa{--ink:#8a879c}\n.xa .ar{opacity:1}\n.tl .sh{display:none}\n.tl .b{filter:none}\n.lt{--tile:#ffffff;--out:#cdeedc;--warn:#ffeebe;--bad:#ffd9de;--tile-line:rgba(90,75,170,.25)}\n.dk{--tile-line:rgba(255,255,255,.14)}\n.dk .ar,.ar.aw{stroke:#ffffff;opacity:1}\n.ar.ab{stroke:#0a0a0f;opacity:1}\n.hd{fill:#5b5088}\n.lt .hd{fill:#ddd6f6}\n.lt .t{fill:#2a2350!important}\n.tl.hub .b{fill:none}\n.t{fill:#ffffff!important}\n.dk{--fg:#ffffff;--muted:#ffffff}\n.ib{fill:#ffffff!important;stroke:none}\n.ip{stroke:#7d68d0!important}\n.dv{stroke:#ffffff!important;stroke-opacity:.35!important}\n.ar,.dk .ar,.ar.aw,.ar.ab{stroke:#8a72e6!important;stroke-width:2.6;opacity:1!important}\n.lt{--bad:#f1d2d2;--warn:#f2e3bd;--out:#cfe5d6}\n.lt .tl.bad .b{stroke:#d3a1a1}\n.lt .tl.warn .b{stroke:#d6bd82}\n.lt .tl.out .b{stroke:#9bc3a7}\n.tl:not(.hub) .b{stroke:none!important}\n.lt{--muted:#2f2a52;--bad:#dcb0b0;--warn:#e1cf9c;--out:#b2d3bd}\nhtml,body{background:transparent!important;margin:0!important;padding:0!important;min-height:0!important}\nmain{max-width:none!important;margin:0!important;padding:0!important}.scroll{overflow:visible!important;padding:0!important;position:relative}\nsvg{max-width:none!important;min-width:0!important;width:100%!important;height:auto}\n.fr{display:none!important}\n.ov{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;transform:translateZ(0)}\n.ov polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}\n.el-glow polyline{stroke:#cbbcff;stroke-opacity:.45;stroke-width:8;stroke-dasharray:16 44;animation:elf 1.05s linear infinite}\n.el-core polyline{stroke:#fff;stroke-width:2.8;stroke-dasharray:16 44;animation:elf 1.05s linear infinite}\n.el-core2 polyline{stroke:#f4efff;stroke-width:1.6;stroke-dasharray:5 25;animation:elf2 .62s linear infinite}\n.ov polyline.rv{animation-direction:reverse}\n@keyframes elf{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}\n@keyframes elf2{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}\n@media (prefers-reduced-motion:reduce){.ov{display:none}}\n:root{color-scheme:light}\}</style>\n<main>\n<h1 class=\"sr\">Lessonlab Marking Engine</h1>\n<div class=\"scroll\"><svg viewBox=\"0 0 800 800\" role=\"img\" aria-label=\"Flow of Long answer marking: tidy the answer, check each mark point for key words, clashes and subject, award marks, with a word dictionary and the teacher's final say.\">\n<defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"8.5\" refY=\"5\" markerWidth=\"10\" markerHeight=\"10\" orient=\"auto-start-reverse\"><path d=\"M1 1.5L9 5 1 8.5z\" fill=\"#8a72e6\"/></marker>\n<linearGradient id=\"sheen\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\".05\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\".25\"/></linearGradient>\n<filter id=\"sd\" x=\"-10%\" y=\"-20%\" width=\"120%\" height=\"150%\"><feDropShadow dx=\"0\" dy=\"5\" stdDeviation=\"7\" flood-color=\"#463296\" flood-opacity=\".18\"/></filter></defs>\n<path class=\"sl\" d=\"M535 2H32A30 30 0 0 0 2 32V768A30 30 0 0 0 32 798H535Z\"/><path class=\"sr2\" d=\"M535 2H768A30 30 0 0 1 798 32V768A30 30 0 0 1 768 798H535Z\"/>\n<rect class=\"fr\" x=\"2\" y=\"2\" width=\"796\" height=\"796\" rx=\"30\"/>\n<g class=\"dk\">\n<g transform=\"translate(30,30) scale(.5625)\"><g transform=\"scale(.6667)\"><rect x=\"4\" y=\"4\" width=\"88\" height=\"88\" rx=\"22\" fill=\"#7d68d0\"/><g transform=\"translate(48 48) scale(2.3) translate(-73.5 -26.5)\"><circle cx=\"70\" cy=\"24\" r=\"6\" fill=\"#efebfc\"/><circle cx=\"79\" cy=\"38\" r=\"4\" fill=\"#efebfc\"/><circle cx=\"76\" cy=\"14\" r=\"3\" fill=\"#efebfc\"/></g></g></g>\n<text class=\"ttl\" x=\"76\" y=\"55\" style=\"font-size:20px;letter-spacing:5px\">MARKING ENGINE</text>\n<rect class=\"grp\" x=\"282\" y=\"88\" width=\"230\" height=\"447\" rx=\"24\"/>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"98\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"98\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 147V116A18 18 0 0 1 310 98H484A18 18 0 0 1 502 116V147Z\"/><g transform=\"translate(306,107)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4\"/></g></g><text class=\"t\" x=\"350\" y=\"128.7\" style=\"font-size:13px\">Key word identification</text><line class=\"dv\" x1=\"292\" y1=\"147\" x2=\"502\" y2=\"147\"/><text class=\"s\" x=\"308\" y=\"168.0\" style=\"font-size:14px\">Each key word must appear</text><text class=\"s\" x=\"308\" y=\"186.9\" style=\"font-size:14px\">in close proximity,</text><text class=\"s\" x=\"308\" y=\"205.8\" style=\"font-size:14px\">within one sentence or</text><text class=\"s\" x=\"308\" y=\"224.7\" style=\"font-size:14px\">two adjacent sentences,</text><text class=\"s\" x=\"308\" y=\"243.6\" style=\"font-size:14px\">and is verified in the</text><text class=\"s\" x=\"308\" y=\"262.5\" style=\"font-size:14px\">dictionary.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"335.5\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"335.5\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 384.5V353.5A18 18 0 0 1 310 335.5H484A18 18 0 0 1 502 353.5V384.5Z\"/><g transform=\"translate(306,344.5)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M4 8h14l-3-3 M20 16H6l3 3\"/></g></g><text class=\"t\" x=\"350\" y=\"366.2\" style=\"font-size:13px\">Absence of contradiction</text><line class=\"dv\" x1=\"292\" y1=\"384.5\" x2=\"502\" y2=\"384.5\"/><text class=\"s\" x=\"308\" y=\"405.5\" style=\"font-size:14px\">The answer must not</text><text class=\"s\" x=\"308\" y=\"424.4\" style=\"font-size:14px\">contain an opposite term,</text><text class=\"s\" x=\"308\" y=\"443.3\" style=\"font-size:14px\">a different number or a</text><text class=\"s\" x=\"308\" y=\"462.2\" style=\"font-size:14px\">negation.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"292\" y=\"578\" width=\"210\" height=\"190\" rx=\"18\"/><rect class=\"sh\" x=\"292\" y=\"578\" width=\"210\" height=\"190\" rx=\"18\"/><path class=\"hd\" d=\"M292 627V596A18 18 0 0 1 310 578H484A18 18 0 0 1 502 596V627Z\"/><g transform=\"translate(306,587)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 20c0-4 3-6 7-6s7 2 7 6\"/></g></g><text class=\"t\" x=\"350\" y=\"608.7\" style=\"font-size:13px\">Subject reference</text><line class=\"dv\" x1=\"292\" y1=\"627\" x2=\"502\" y2=\"627\"/><text class=\"s\" x=\"308\" y=\"648.0\" style=\"font-size:14px\">The answer must name the</text><text class=\"s\" x=\"308\" y=\"666.9\" style=\"font-size:14px\">subject, or refer to it</text><text class=\"s\" x=\"308\" y=\"685.8\" style=\"font-size:14px\">as it / they, provided</text><text class=\"s\" x=\"308\" y=\"704.7\" style=\"font-size:14px\">that no other subject has</text><text class=\"s\" x=\"308\" y=\"723.6\" style=\"font-size:14px\">been named since.</text></g>\n<polyline class=\"ar\" points=\"397.0,288 397.0,335.5\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"397.0,535.5 397.0,578\" marker-end=\"url(#ah)\"/>\n<g class=\"tl hub\"><rect class=\"b\" x=\"32\" y=\"88\" width=\"210\" height=\"680\" rx=\"18\"/><rect class=\"sh\" x=\"32\" y=\"88\" width=\"210\" height=\"680\" rx=\"18\"/><text class=\"t\" x=\"48\" y=\"433.6\" style=\"font-size:15.5px\"></text></g>\n<g transform=\"translate(46,97)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M8 4v13\"/></g></g><text class=\"t\" x=\"90\" y=\"120\" style=\"font-size:16px\">Word matching</text><line class=\"dv\" x1=\"32\" y1=\"137\" x2=\"242\" y2=\"137\"/>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"148\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"148\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><path class=\"hd\" d=\"M44 177V162A14 14 0 0 1 58 148H216A14 14 0 0 1 230 162V177Z\"/><text class=\"t\" x=\"58\" y=\"168\" style=\"font-size:14px\">0 \u00b7 Identical word</text><line class=\"dv\" x1=\"44\" y1=\"177\" x2=\"230\" y2=\"177\"/><text class=\"s\" x=\"58\" y=\"198.0\" style=\"font-size:14.5px\">Plurals, verb endings</text><text class=\"s\" x=\"58\" y=\"216.8\" style=\"font-size:14.5px\">and irregular forms.</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"284.65\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"284.65\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><path class=\"hd\" d=\"M44 313.65V298.65A14 14 0 0 1 58 284.65H216A14 14 0 0 1 230 298.65V313.65Z\"/><text class=\"t\" x=\"58\" y=\"304.65\" style=\"font-size:14px\">1 \u00b7 Equivalent word</text><line class=\"dv\" x1=\"44\" y1=\"313.65\" x2=\"230\" y2=\"313.65\"/><text class=\"s\" x=\"58\" y=\"334.6\" style=\"font-size:14.5px\">81 built-in groups</text><text class=\"s\" x=\"58\" y=\"353.5\" style=\"font-size:14.5px\">plus WordNet</text><text class=\"s\" x=\"58\" y=\"372.3\" style=\"font-size:14.5px\">dictionary</text><text class=\"s\" x=\"58\" y=\"391.2\" style=\"font-size:14.5px\">(147,000 words).</text></g>\n<g class=\"tl in\"><rect class=\"b\" x=\"44\" y=\"459.0\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"459.0\" width=\"186\" height=\"160.35000000000002\" rx=\"14\"/><path class=\"hd\" d=\"M44 488.0V473.0A14 14 0 0 1 58 459.0H216A14 14 0 0 1 230 473.0V488.0Z\"/><text class=\"t\" x=\"58\" y=\"479.0\" style=\"font-size:14px\">2 \u00b7 Spelling variation</text><line class=\"dv\" x1=\"44\" y1=\"488.0\" x2=\"230\" y2=\"488.0\"/><text class=\"s\" x=\"58\" y=\"509.0\" style=\"font-size:14.5px\">One slip for 5+</text><text class=\"s\" x=\"58\" y=\"527.9\" style=\"font-size:14.5px\">letters, two for 10+.</text><text class=\"s\" x=\"58\" y=\"546.7\" style=\"font-size:14.5px\">Never applied</text><text class=\"s\" x=\"58\" y=\"565.5\" style=\"font-size:14.5px\">to numbers.</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"44\" y=\"633.35\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><rect class=\"sh\" x=\"44\" y=\"633.35\" width=\"186\" height=\"122.64999999999999\" rx=\"14\"/><path class=\"hd\" d=\"M44 662.35V647.35A14 14 0 0 1 58 633.35H216A14 14 0 0 1 230 647.35V662.35Z\"/><text class=\"t\" x=\"58\" y=\"653.35\" style=\"font-size:14px\">\u2194 Opposite pairs</text><line class=\"dv\" x1=\"44\" y1=\"662.35\" x2=\"230\" y2=\"662.35\"/><text class=\"s\" x=\"58\" y=\"683.4\" style=\"font-size:14.5px\">12 pairs of opposite</text><text class=\"s\" x=\"58\" y=\"702.2\" style=\"font-size:14.5px\">terms.</text></g>\n<polyline class=\"ar dsh\" points=\"282,168 244,168\" marker-end=\"url(#ah)\" marker-start=\"url(#ah)\"/>\n<polyline class=\"ar dsh\" points=\"282,428 244,428\" marker-end=\"url(#ah)\" marker-start=\"url(#ah)\"/>\n</g>\n<g class=\"lt\">\n<text class=\"ttl\" x=\"669\" y=\"55\" text-anchor=\"middle\" style=\"font-size:20px;letter-spacing:5px\">USER</text>\n<g class=\"tl in\"><rect class=\"b\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><rect class=\"hd\" x=\"558\" y=\"88\" width=\"210\" height=\"46\" rx=\"18\"/><g transform=\"translate(572,94.0)\"><rect class=\"ib\" width=\"34\" height=\"34\" rx=\"12\"/><g transform=\"translate(5,5)\"><path class=\"ip\" d=\"M4 20h4L19 9l-4-4L4 16z M13 7l4 4\"/></g></g><text class=\"t\" x=\"616\" y=\"116.8\" style=\"font-size:16px\">Input</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"558\" y=\"172.5\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"172.5\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 221.5V190.5A18 18 0 0 1 576 172.5H750A18 18 0 0 1 768 190.5V221.5Z\"/><text class=\"t\" x=\"574\" y=\"203.9\" style=\"font-size:15px\">\u2013 No marks awarded</text><line class=\"dv\" x1=\"558\" y1=\"221.5\" x2=\"768\" y2=\"221.5\"/><text class=\"s\" x=\"574\" y=\"242.5\" style=\"font-size:14px\">Key words absent. No</text><text class=\"s\" x=\"574\" y=\"261.4\" style=\"font-size:14px\">credit given.</text></g>\n<g class=\"tl bad\"><rect class=\"b\" x=\"558\" y=\"331\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"331\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 380V349A18 18 0 0 1 576 331H750A18 18 0 0 1 768 349V380Z\"/><text class=\"t\" x=\"574\" y=\"362.4\" style=\"font-size:15px\">\u2717 Contradiction</text><line class=\"dv\" x1=\"558\" y1=\"380\" x2=\"768\" y2=\"380\"/><text class=\"s\" x=\"574\" y=\"401.0\" style=\"font-size:14px\">Identified. The point</text><text class=\"s\" x=\"574\" y=\"419.9\" style=\"font-size:14px\">fails immediately.</text></g>\n<g class=\"tl warn\"><rect class=\"b\" x=\"558\" y=\"489.5\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"489.5\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 538.5V507.5A18 18 0 0 1 576 489.5H750A18 18 0 0 1 768 507.5V538.5Z\"/><text class=\"t\" x=\"574\" y=\"520.9\" style=\"font-size:15px\">\u2248 Partial match</text><line class=\"dv\" x1=\"558\" y1=\"538.5\" x2=\"768\" y2=\"538.5\"/><text class=\"s\" x=\"574\" y=\"559.5\" style=\"font-size:14px\">Partly met. Flagged for</text><text class=\"s\" x=\"574\" y=\"578.4\" style=\"font-size:14px\">teacher review.</text></g>\n<g class=\"tl out\"><rect class=\"b\" x=\"558\" y=\"648\" width=\"210\" height=\"120\" rx=\"18\"/><rect class=\"sh\" x=\"558\" y=\"648\" width=\"210\" height=\"120\" rx=\"18\"/><path class=\"hd\" d=\"M558 697V666A18 18 0 0 1 576 648H750A18 18 0 0 1 768 666V697Z\"/><text class=\"t\" x=\"574\" y=\"679.4\" style=\"font-size:15px\">\u2713 Mark awarded</text><line class=\"dv\" x1=\"558\" y1=\"697\" x2=\"768\" y2=\"697\"/><text class=\"s\" x=\"574\" y=\"718.0\" style=\"font-size:14px\">All tests have been</text><text class=\"s\" x=\"574\" y=\"736.9\" style=\"font-size:14px\">passed.</text></g>\n</g>\n<polyline class=\"ar\" points=\"556,111 512,111\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"512,230 556,230\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"512,393 556,393\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"502,594 556,594\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"502,708 556,708\" marker-end=\"url(#ah)\"/>\n<polyline class=\"ar\" points=\"663.0,609.5 663.0,648\" marker-end=\"url(#ah)\"/>\n</svg><svg class=\"ov\" viewBox=\"0 0 800 800\" aria-hidden=\"true\"><g class=\"el-glow\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g><g class=\"el-core\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g><g class=\"el-core2\"><polyline points=\"397.0,288 397.0,335.5\"/><polyline points=\"397.0,535.5 397.0,578\"/><polyline points=\"282,168 244,168\"/><polyline class=\"rv\" points=\"282,168 244,168\"/><polyline points=\"282,428 244,428\"/><polyline class=\"rv\" points=\"282,428 244,428\"/><polyline points=\"556,111 512,111\"/><polyline points=\"512,230 556,230\"/><polyline points=\"512,393 556,393\"/><polyline points=\"502,594 556,594\"/><polyline points=\"502,708 556,708\"/><polyline points=\"663.0,609.5 663.0,648\"/></g></svg></div>\n</main>";
   const st = document.createElement('style');
-  st.textContent = '.me-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(225,222,243,0.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:meov .22s ease}'
+  st.textContent = '.me-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(8,7,14,0.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:meov .22s ease}'
     + '@keyframes meov{from{opacity:0}to{opacity:1}}'
     + '.me-card{position:relative;width:min(92vw,calc(100vh - 56px),780px);aspect-ratio:1/1;animation:mecard .28s cubic-bezier(.2,1.2,.4,1)}'
     + '@keyframes mecard{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}'
@@ -7797,8 +7941,7 @@ document.getElementById('empty-files')?.addEventListener('click', (e) => {
     close();
     const ov = document.createElement('div'); ov.className = 'me-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'How marking works');
     ov.innerHTML = '<div class="me-card"><iframe class="me-frame" title="How marking works" sandbox=""></iframe></div>';
-    const dark = document.documentElement.getAttribute('data-ll') === 'dark';
-    ov.querySelector('iframe').srcdoc = dark ? DOC + '<style>.sl,.sr2{fill:rgb(226,226,230)!important}.lt{--tile:rgb(182,182,190);--tile-line:rgba(20,20,20,0.14);--ib:rgba(20,20,20,0.16);--fg:rgb(20,20,20);--muted:rgb(20,20,20);--ink:rgb(40,37,58);--out:rgb(141,177,158);--warn:rgb(173,160,113);--bad:rgb(221,173,179)}.lt .t,.lt .s{fill:rgb(20,20,20)!important}.lt .hd{fill:rgb(166,157,204)}.lt .dv{stroke:rgb(20,20,20)!important;stroke-opacity:.35!important}.ttl{fill:rgb(20,20,20)}</style>' : DOC;
+    ov.querySelector('iframe').srcdoc = DOC;   /* always the original dark engine (dark left, lighter User panel, new logo) */
     ov.addEventListener('click', (e) => { if (!e.target.closest('.me-card')) close(); });
     document.body.appendChild(ov);
     document.addEventListener('keydown', onKey, true);
@@ -8319,13 +8462,13 @@ html, body, button, input, select, textarea, *:not(code):not(pre):not(kbd):not(s
 .workspace > .tabs { padding: 16px 0 !important; box-sizing: border-box !important; gap: 0 !important;}
 #sec-switch { margin: 0 auto !important;}
 #sec-mode { padding: 0 !important; margin-top: 10px !important; height: 58px;}
-#sec-adapt { margin-top: 10px !important; padding-top: 0 !important; height: 190px !important; min-height: 190px !important; box-sizing: border-box;}
+#sec-adapt { margin-top: 10px !important; padding-top: 0 !important; height: 238px !important; min-height: 238px !important; box-sizing: border-box;}
 #sec-adapt > .sec-pane { gap: 2px !important;}
 #sec-adapt .btn { height: 46px !important;}
 
 /* ===== icon sizes from Swift: glyphs 21pt, P 24x24, calculator 22x27, speaker 20pt ===== */
 #sec-switch .ss svg { fill: currentColor;}
-#pt-btn svg { width: 24px !important; height: 24px !important;}
+#pt-btn svg, #ds-btn svg { width: 24px !important; height: 24px !important;}
 #calc-btn svg { width: 22px !important; height: 27px !important;}
 #acct-badge #sound-btn svg { width: 29px !important; height: 29px !important;}
 
@@ -8580,7 +8723,7 @@ html body #modal .modal-card .btn:not(.xclose):not(.green), html body #student-m
 html body #modal .modal-card input, html body #student-modal input { background: rgba(255,255,255,0.1) !important; color: #fff !important;}
 
 /* LHS rail scrolls when the window is short (waves stay full length, not squashed) */
-html .workspace > .tabs { max-height: calc(100% - 100px) !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none; overscroll-behavior: contain;}
+html .workspace > .tabs { max-height: calc(100% - 92px) !important; overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none; overscroll-behavior: contain;}
 html .workspace > .tabs::-webkit-scrollbar { display: none;}
 html .workspace > .tabs > canvas.wv-rail { height: auto; min-height: 100%;}
 
@@ -8737,6 +8880,204 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
 #code-pop .cp-b { display: flex; gap: 8px;}
 #code-pop .cp-b button { flex: 1; border: 0; border-radius: 12px; padding: 9px 6px; background: rgba(255,255,255,.14); color: inherit; font: 700 .8rem Quicksand, Arial, sans-serif; cursor: pointer;}
 #code-pop .cp-b button:hover { background: rgba(255,255,255,.24);}
+#sec-flat { flex: none; display: flex; justify-content: center; width: 100%; margin-top: 2px;}
+#sec-flat #flat-btn { background: transparent !important; box-shadow: none !important; color: #fff; cursor: pointer;}
+#sec-flat #flat-btn svg { width: 26px; height: 26px;}
+#sec-flat #flat-btn.open { color: rgb(255,127,192);}
+#sec-flat #flat-btn.dis { opacity: .3; cursor: not-allowed;}
+
+html body #sec-flat:not(#z) { margin-top: 4px; justify-content: center; align-items: center;}
+html body #sec-flat #flat-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; flex: none !important;}
+html body #sec-flat #flat-btn > svg:not(#z) { margin: 0 !important; flex: none; width: 26px !important; height: 26px !important;}
+#sec-flat #flat-btn.dis:hover { transform: none !important;}
+#flat-btn .ft-ico { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 30px;}
+#flat-btn .ft-ico > svg { width: 30px !important; height: 30px !important;}
+#flat-btn .ft-tick { position: absolute; top: -3px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: rgb(242,183,5); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1.5px rgb(20,20,20);}
+#flat-btn .ft-tick svg { width: 10px !important; height: 10px !important; fill: none; stroke: rgb(20,20,20) !important; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round;}
+#ds-pop { position: fixed; z-index: 80; box-sizing: border-box; padding: 16px !important; display: flex; flex-direction: column; overflow: hidden; background: rgb(31,31,35) !important; box-shadow: inset 0 0 0 1px rgba(235,235,235,0.1), 0 14px 36px rgba(20,20,20,0.45) !important; border-radius: 18px !important; color: rgb(235,235,235); max-width: calc(100vw - 110px) !important; min-width: 0 !important; border: 0 !important;}
+#ds-pop[hidden] { display: none !important;}
+#ds-pop .rp-title { display: none;}
+#ds-pop .ds-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 12px; font-family: Quicksand, Arial, sans-serif;}
+#ds-pop .ds-h b { font-size: 1.05rem; font-weight: 800;}
+#ds-pop .ds-h span { font-size: .75rem; font-weight: 700; opacity: .55; letter-spacing: .04em;}
+#ds-pop .ds-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px;}
+#ds-pop .ds-tab { border: 0; border-radius: 999px; padding: 7px 14px; background: rgba(255,255,255,.08); color: inherit; font: 700 .82rem Quicksand, Arial, sans-serif; cursor: pointer; transition: background .15s;}
+#ds-pop .ds-tab:hover { background: rgba(255,255,255,.16);}
+#ds-pop .ds-tab.on { background: rgb(255,127,192); color: rgb(30,20,28);}
+#ds-pop .ds-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px;}
+
+#ds-pop .ds-w { font: 600 .92rem Quicksand, Arial, sans-serif; opacity: .85;}
+#ds-pop .ds-f { font: 500 1.25rem "Times New Roman", Georgia, serif !important; white-space: nowrap; display: inline-block;}
+#ds-pop .ds-f * { font-family: "Times New Roman", Georgia, serif !important;}
+#ds-pop .ds-f em { font-style: italic;}
+#ds-pop .ds-f sub, #ds-pop .ds-f sup { font-size: .68em; line-height: 0; margin-left: 1px;}
+#ds-pop .ds-fr { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; line-height: 1.1; font-size: .95em;}
+#ds-pop .ds-fr i { font-style: normal; padding: 0 3px;}
+#ds-pop .ds-fr i:first-child { border-bottom: 1.5px solid currentColor;}
+#ds-pop .ds-ht { display: inline-block; margin: 0 6px 0 0; padding: 1px 6px; border-radius: 6px; background: rgb(255,127,192); color: rgb(30,20,28); font: 800 .62rem Quicksand, Arial, sans-serif; letter-spacing: .05em; vertical-align: middle;}
+#ds-pop .ds-r { display: grid; align-items: center; column-gap: 18px; padding: 8px 16px; min-height: 46px; flex: none; border-radius: 12px; background: rgba(255,255,255,.06);}
+#ds-pop .ds-colh { background: none !important; min-height: 0 !important; padding: 0 16px 6px !important; font: 800 .68rem Quicksand, Arial, sans-serif; letter-spacing: .07em; text-transform: uppercase; opacity: .55;}
+#ds-pop .ds-f { white-space: normal !important; text-align: left !important; max-width: none !important; display: block;}
+#ds-pop .ds-f.ds-s { font: 500 1.25rem "Times New Roman", Georgia, serif !important; white-space: nowrap !important;}
+#ds-pop .ds-f.ds-w, #ds-pop .ds-f.ds-u { font: 600 .9rem/1.35 Quicksand, Arial, sans-serif !important;}
+#ds-pop .ds-f.ds-w *, #ds-pop .ds-f.ds-u * { font-family: Quicksand, Arial, sans-serif !important;}
+#ds-pop .ds-w { flex: none !important; display: flex; align-items: baseline;}
+#ds-pop .ds-f.ds-tx { font: 600 .9rem/1.35 Quicksand, Arial, sans-serif !important; white-space: normal !important;}
+#ds-pop .ds-f.ds-tx { opacity: .85;}
+#ds-pop .ds-f.ds-tx * { font-family: Quicksand, Arial, sans-serif !important; font-size: 1em !important;}
+#ds-pop .ds-f.ds-tx .ds-fr { font-size: 1em;}
+#ds-pop .ds-n { display: none;}
+#ds-pop .ds-seg { display: inline-flex; align-items: center; gap: 8px;}
+#ds-pop .ds-seg em { font: 700 .75rem Quicksand, Arial, sans-serif; font-style: normal; opacity: .55; margin-right: 2px;}
+#ds-pop .ds-seg button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 6px 14px 6px 8px; background: rgba(255,255,255,.08); color: inherit; font: 700 .82rem Quicksand, Arial, sans-serif; cursor: pointer; transition: background .15s;}
+#ds-pop .ds-seg button:hover { background: rgba(255,255,255,.16);}
+#ds-pop .ds-seg button i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 7px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); transition: background .15s, box-shadow .15s;}
+#ds-pop .ds-seg button i svg { width: 14px; height: 14px; fill: none; stroke: rgb(30,20,28); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .12s;}
+#ds-pop .ds-seg button.on i { background: rgb(255,127,192); box-shadow: none;}
+#ds-pop .ds-seg button.on i svg { opacity: 1;}
+#ds-pop .ds-h { align-items: center !important;}
+#ds-pop .ds-t { display: flex; align-items: baseline; gap: 10px;}
+#ds-pop .ds-t span { font-size: .75rem; font-weight: 700; opacity: .55; letter-spacing: .04em;}
+
+
+/* edit 9s on the tiles: a visible on/off switch, and - / + on every tile while it is on */
+#stu-ov .so-t9 { display: inline-flex !important; align-items: center; justify-content: center; gap: 4px; width: auto !important; min-width: 52px !important; padding: 0 8px !important; color: rgb(210,207,233) !important;}
+.so-t9 .t9-sw { position: relative; width: 26px; height: 15px; border-radius: 9px; background: rgba(210,207,233,.28); transition: background .18s;}
+.so-t9 .t9-sw i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: rgb(235,235,240); transition: transform .18s;}
+.so-t9 .t9-n { font: 800 .85rem/1 Quicksand, system-ui, sans-serif;}
+#stu-ov .so-t9.on { background: rgba(242,183,5,.16) !important; color: rgb(242,183,5) !important;}
+.so-t9.on .t9-sw { background: rgb(242,183,5);}
+.so-t9.on .t9-sw i { transform: translateX(11px); background: rgb(20,20,20);}
+#roster .card .e9 { display: none;}
+#roster.edit9 .card .e9 { display: inline-flex; gap: 6px; margin-left: 8px; flex: none; vertical-align: middle;}
+#roster.edit9 .card { cursor: default; min-height: 64px; height: 64px !important;}
+#roster.edit9 .e9b { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(20,20,20,.55); color: rgb(242,183,5); font: 800 28px/1 Quicksand, system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;}
+#roster.edit9 .e9b:hover { background: rgba(20,20,20,.85);}
+
+/* popups: every button emphasises its colour on hover; Create class uses the green scheme */
+html body #modal { --pop-bg: rgb(31,62,50); --pop-hi: rgba(61,220,151,0.22); --pop-ac: rgb(45,125,92);}
+html body #modal .modal-card:not(#z):not(#y) { background: var(--pop-bg) !important;}
+html body #modal .modal-card .btn.green:not(#z):not(#y):hover, html body #co-modal .btn.green:not(#z):not(#y):hover, html body #student-modal .btn.green:not(#z):not(#y):hover, html body #student-form .btn.green:not(#z):not(#y):hover, html body #modal #modal-ok:not(#z):not(#y):hover, html .rail-pop .btn.green:not(#z):not(#y):hover, html .s-pop .btn.green:not(#z):not(#y):hover { background: color-mix(in srgb, var(--pop-ac) 78%, #fff) !important; color: rgb(20,20,20) !important;}
+html body #modal .modal-card .btn:not(.xclose):not(.green):not(#z):not(#y):hover, html body #co-modal .btn:not(.xclose):not(.green):not(#z):not(#y):hover, html body #student-modal .btn:not(.xclose):not(.green):not(#z):not(#y):hover, html body #student-form .btn:not(.xclose):not(.green):not(#z):not(#y):hover { background: var(--pop-ac) !important; color: #fff !important;}
+html body #modal .modal-card .btn:not(#z):not(#y), html body #modal #modal-ok:not(#z):not(#y) { transition: background-color .15s ease;}
+
+#sec-e9 .e9kn { transition: transform .18s ease;}
+#sec-e9.on:not(#z) { color: rgb(242,183,5) !important;}
+#sec-e9.on .e9kn { transform: translateX(10px);}
+#sec-e9.on .e9tr { fill: rgba(242,183,5,.22) !important;}
+html #sec-e9.on:not(#z) .e9tr { stroke: rgb(242,183,5) !important; fill: rgba(242,183,5,.25) !important;}
+html #sec-e9.on:not(#z) .e9kn { fill: rgb(242,183,5) !important;}
+#sec-edit.on:not(#z) { background: transparent !important; box-shadow: none !important; filter: none !important; color: rgb(242,183,5) !important;}
+html #sec-edit.on:not(#z) svg, html #sec-edit.on:not(#z) svg * { stroke: rgb(242,183,5) !important;}
+
+#roster .card { position: relative;}
+#roster .card .e9ed { display: none;}
+#roster.edit9 .card .e9ed { display: flex; position: static; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(242,183,5); color: rgb(20,20,20); align-items: center; justify-content: center; cursor: pointer; z-index: 3;}
+#roster .card .e9ed svg { width: 22px; height: 22px; fill: none; stroke: rgb(20,20,20); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;}
+#roster.edit9 .card .e9ed:hover { transform: scale(1.15);}
+#so-ced { display: none !important;}
+body.ed9 #so-ced { display: inline-flex !important; margin-left: auto; height: 38px !important; width: auto !important; flex: none; border-radius: 14px !important; padding: 0 12px !important; gap: 6px; align-items: center; color: rgb(242,183,5) !important; font: 700 .8rem Quicksand, system-ui, sans-serif;}
+body.ed9 #so-ced .ic { width: 18px !important; height: 18px !important;}
+#tile-ed { position: fixed; z-index: 9999; width: 288px; padding: 12px; border-radius: 16px; background: rgb(31,62,50); box-shadow: 0 12px 32px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 10px;}
+#tile-ed[hidden] { display: none;}
+#tile-ed input { height: 46px; border: 0; border-radius: 12px; padding: 0 12px; background: rgba(255,255,255,.12); color: #fff; font: 700 .95rem Quicksand, system-ui, sans-serif; outline: none;}
+#tile-ed .te-row { display: flex; gap: 6px; justify-content: flex-end;}
+#tile-ed .te-row .btn { height: 36px; padding: 0 12px; border-radius: 12px; font-size: .82rem;}
+#tile-ed .te-del { width: 100%; height: 46px !important; font-size: .95rem !important; background: rgb(75,43,41) !important; color: rgb(240,163,159) !important;}
+#tile-ed .btn.green { background: rgb(45,125,92) !important; color: #fff !important;}
+#modal .mx { display: none !important;}
+#stu-ov #roster.edit9 { display: flex !important; flex-wrap: wrap; gap: 10px; align-content: flex-start;}
+#stu-ov #roster.edit9 .card { width: auto !important; min-width: 360px; max-width: 100%; flex: 0 0 auto; }
+#stu-ov #roster.edit9 .card .student-name { min-width: 90px;}
+#tile-ed .te-del { text-align: center; justify-content: center;}
+
+/* Edit class / New class popup: every button the same size, two to a row */
+html body #modal .modal-actions:not(#z) { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px !important; justify-content: stretch !important; align-items: stretch !important;}
+html body #modal .modal-actions .modal-danger:not([style*="display: none"]):not(#z) { display: contents !important;}
+html body #modal .modal-actions .modal-danger:not(#z) .link-btn, html body #modal .modal-actions #modal-ok:not(#z) { width: 100% !important; min-width: 0 !important; height: 46px !important; padding: 0 10px !important; margin: 0 !important; box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; text-align: center; font-size: .82rem !important; line-height: 1.15; white-space: normal !important; flex: none !important; border-radius: 14px !important;}
+html body #modal .modal-actions .modal-danger:not(#z) { order: 1;}
+html body #modal .modal-actions #modal-ok:not(#z) { order: 3;}
+#so-ced { display: none !important;}
+#cls-ed { display: none;}
+body.ed9 #cls-ed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 24px 10px;}
+#cls-ed input { flex: 0 1 320px; min-width: 160px; height: 46px; border: 0; border-radius: 14px; padding: 0 16px; background: rgba(255,255,255,.12); color: #fff; font: 800 1.1rem Quicksand, system-ui, sans-serif; outline: none; box-sizing: border-box;}
+#cls-ed input:focus { background: rgba(255,255,255,.18);}
+#cls-ed .ce-btn { flex: none; width: 150px; height: 46px; padding: 0 10px; border-radius: 14px; border: 0; font: 700 .82rem/1.15 Quicksand, system-ui, sans-serif; text-align: center; white-space: normal; background: rgb(75,43,41) !important; color: rgb(240,163,159) !important; cursor: pointer;}
+#cls-ed .ce-btn:hover { background: rgb(96,53,50) !important;}
+html body #cls-ed .ce-btn:not(#z) { display: inline-flex !important; align-items: center !important; justify-content: center !important; text-align: center !important; padding: 0 10px !important;}
+
+/* booklet folder pop-out: big, touch-friendly rows and buttons */
+html .lib-row:not(#z) { min-height: 64px; gap: 8px !important; padding: 6px !important; margin: 0 0 8px !important; border-radius: 18px !important;}
+html .lib-open:not(#z) { min-height: 52px; padding: 10px 14px !important; font-size: 1rem !important; border-radius: 14px !important; display: flex !important; flex-direction: column; justify-content: center;}
+html .lib-open small:not(#z) { font-size: .8rem !important; margin-top: 3px !important;}
+html .lib-open em:not(#z) { font-size: .72rem !important; padding: 2px 8px !important;}
+html .lib-act:not(#z) { width: 48px !important; height: 48px !important; border-radius: 14px !important; background: rgba(255,255,255,.08) !important;}
+html .lib-act svg:not(#z) { width: 22px !important; height: 22px !important;}
+html .lib-open:active:not(#z), html .lib-act:active:not(#z) { transform: scale(.97);}
+html .lib-box:not(#z) { width: min(380px, 80vw) !important; max-width: 80vw !important;}
+html .rail-pop:has(.lib-box):not(#z) { width: auto !important; min-width: 0 !important; max-width: 92vw !important;}
+
+/* hover feedback: booklet folder pop-out and the timer pop-out */
+html .lib-open:not(#z):not(#y):hover { background: var(--pop-ac, rgba(255,255,255,.2)) !important; color: #fff !important;}
+html .lib-act:not(#z):not(#y):hover { background: var(--pop-ac, rgba(255,255,255,.22)) !important; color: #fff !important; opacity: 1 !important; transform: scale(1.06);}
+html .lib-row:not(#z):not(#y):hover { background: rgba(255,255,255,.12) !important;}
+html body #timer-wrap #t-minus:not(#z):not(#y):hover, html body #timer-wrap #t-plus:not(#z):not(#y):hover, html body #timer-wrap #t-reset:not(#z):not(#y):hover { background: rgba(255,255,255,.2) !important; transform: scale(1.1) !important;}
+html body #timer-wrap #t-start:not(#z):not(#y):hover { background: rgba(255,150,60,.35) !important; transform: scale(1.1) !important;}
+html body #timer-wrap #t-reset[disabled]:not(#z):not(#y):hover { background: transparent !important; transform: none !important;}
+html body #lib-btn svg:not(#z):not(#y) { width: 31px !important; height: 31px !important;}
+html #diag-modal.modal > .modal-card:not(#z) { margin-top: var(--dg-top, var(--pop-top, 120px)) !important; max-height: calc(100vh - var(--dg-top, var(--pop-top, 120px)) - 8px) !important;}
+
+/* ===== diagnostics pop-out: flat red like the other coloured pop-outs (no shine gradients) ===== */
+html #diag-modal:not(#z) { --dr1: rgb(98,44,57); --dr2: rgb(121,53,69); --dr3: rgb(158,60,76);}
+html #diag-modal .dg-item.go:not(#z), html #diag-modal .dg-item:not(#z), html #diag-modal .dg-live:not(#z), html #diag-modal .dg-opts:not(#z), html #diag-modal .dg-tbl:not(#z), html #diag-modal .dg-tw:not(#z), html #diag-modal .dg-g:not(#z), html #diag-modal .dg-res:not(#z) { background: rgba(0,0,0,0.2) !important; background-image: none !important; box-shadow: none !important; border: 0 !important;}
+html #diag-modal .dg-item.go:hover:not(#z), html #diag-modal .dg-item.go:focus-visible:not(#z) { background: rgba(0,0,0,0.3) !important; background-image: none !important; box-shadow: none !important; transform: none !important;}
+html #diag-modal .dg-item button:not(#z), html #diag-modal .dg-item .btn:not(#z), html #diag-modal .btn:not(#z), html #diag-modal .dg-backpill:not(#z), html #diag-modal .dg-gbar:not(#z), html #diag-modal .dg-pop:not(#z), html #diag-modal .dg-pill:not(#z) { background: var(--dr1) !important; background-image: none !important; box-shadow: none !important; border: 0 !important; color: rgb(255,214,220) !important;}
+html #diag-modal .dg-gbar:not(#z) { background: rgba(0,0,0,0.22) !important;}
+html #diag-modal .dg-gbar .dg-ib:not(#z), html #diag-modal .dg-gbar .btn:not(#z) { background: transparent !important;}
+html #diag-modal .dg-item button:hover:not(#z), html #diag-modal .btn:hover:not(#z), html #diag-modal .dg-backpill:hover:not(#z), html #diag-modal .dg-ib:hover:not(#z), html #diag-modal .dg-pop button:hover:not(#z) { background: var(--dr3) !important; background-image: none !important; box-shadow: none !important; transform: none !important; color: #fff !important;}
+html #diag-modal .dg-ib.on:not(#z), html #diag-modal .btn.on:not(#z) { background: var(--dr2) !important;}
+html #diag-modal .dg-pop button:not(#z) { background: transparent !important;}
+html #diag-modal .dg-item button[data-d="del"]:not(#z), html #diag-modal .dg-item button[data-d="delete"]:not(#z), html #diag-modal .dg-item button[data-d="remove"]:not(#z) { background: var(--dr2) !important;}
+html #diag-modal .dg-item button[data-d="del"]:hover:not(#z) { background: rgb(190,58,76) !important;}
+
+/* diagnostics pop-outs opened from the rail: the rail already has the tabs, and click-off closes, so no tab bar / cross / Back */
+html #diag-modal[data-solo] .dg-head .xclose:not(#z), html #diag-modal[data-solo] [data-d="close"]:not(#z), html #diag-modal[data-solo] .mx:not(#z) { display: none !important;}
+html #diag-modal[data-solo="new"] .dg-backpill:not(#z) { display: none !important;}
+
+/* copy-code icon grows on hover */
+html #s-code .cb-copy svg:not(#z), html #code-badge .cb-copy svg:not(#z) { transition: transform .15s ease-out; transform-origin: 50% 50%;}
+html #s-code .cb-copy:hover svg:not(#z), html #code-badge .cb-copy:hover svg:not(#z) { transform: scale(1.55);}
+html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), html #code-badge .cb-copy:not(#z) { overflow: visible !important;}
+
+/* pop-outs (clock, periodic table, calculator, folder, page...) always sit above the Students overlay (z 900) and the rail (950) */
+html .rail-pop:not(#z), html #pt-pop:not(#z), html #calc-pop:not(#z), html #tm-pop:not(#z), html #pw-pop:not(#z) { z-index: 960 !important;}
+
+/* the Live / Completed / Templates / New tabs are on the rail now - never show them in the diagnostics pop-out, whichever way it was opened */
+html #diag-modal .dg-gbar:has(.dg-ib[data-d="htab"]):not(#z), html #diag-modal .dg-ib[data-d="htab"]:not(#z), html #diag-modal .dg-head > .dg-ib[data-d="new"]:not(#z), html #diag-modal .dg-head .xclose:not(#z) { display: none !important;}
+
+/* every drop-down from the diagnostics toolbar (timer, deploy, add question, re-mark, download...) is red with a red hover */
+html #diag-modal .dg-menu:not(#z):not(#y), html #diag-modal .dg-pop:not(#z):not(#y), html #diag-modal .dg-tpop:not(#z):not(#y) { background: rgb(104,46,60) !important; background-image: none !important; box-shadow: 0 10px 28px rgba(0,0,0,0.35) !important; border: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; color: rgb(255,226,230) !important;}
+html #diag-modal .dg-pop button:not(#z):not(#y), html #diag-modal .dg-menu button:not(#z):not(#y), html #diag-modal .dg-tpop .btn:not(#z):not(#y), html #diag-modal .dg-tpop .dg-ib:not(#z):not(#y) { background: transparent !important; background-image: none !important; box-shadow: none !important; border: 0 !important; color: rgb(255,226,230) !important;}
+html #diag-modal .dg-pop button:hover:not(#z):not(#y), html #diag-modal .dg-menu button:hover:not(#z):not(#y), html #diag-modal .dg-tpop .btn:hover:not(#z):not(#y), html #diag-modal .dg-tpop .dg-ib:hover:not(#z):not(#y) { background: rgb(158,60,76) !important; color: #fff !important; transform: none !important;}
+html #diag-modal .dg-pop .dg-in:not(#z):not(#y), html #diag-modal .dg-tpop .dg-in:not(#z):not(#y) { background: rgb(74,34,44) !important; background-image: none !important; box-shadow: none !important; border: 0 !important; color: rgb(255,226,230) !important;}
+html #diag-modal .dg-pop .dg-in:hover:not(#z):not(#y), html #diag-modal .dg-pop .dg-in:focus:not(#z):not(#y) { background: rgb(88,38,50) !important;}
+html #diag-modal .dg-pop .dg-ti:not(#z), html #diag-modal .dg-pop .dg-unit:not(#z), html #diag-modal .dg-pop .dg-mi:not(#z) { color: rgb(226,176,186) !important;}
+html #diag-modal .dg-tpop .dg-ib.go:not(#z):not(#y) { background: rgb(158,60,76) !important; color: #fff !important;}
+html #diag-modal .dg-tpop .dg-ib.go:hover:not(#z):not(#y) { background: rgb(184,68,86) !important;}
+
+/* Show answers (when on) is red like everything else in this pop-out, not green */
+html #diag-modal .dg-ib.shown:not(#z):not(#y), html #diag-modal .dg-ib.shown .ic:not(#z):not(#y) { color: #fff !important; stroke: #fff !important;}
+html #diag-modal .dg-gbar .dg-ib.shown:not(#z):not(#y) { background: rgb(158,60,76) !important;}
+html #diag-modal .dg-gbar .dg-ib.shown:hover:not(#z):not(#y) { background: rgb(184,68,86) !important;}
+html #diag-modal .dg-gbar .dg-ib:not(.shown):not(.on):hover:not(#z):not(#y) { background: rgb(158,60,76) !important;}
+
+/* confirmation bubbles (Show answers, Delete, Stop, Re-mark...) are red like the rest of the diagnostics pop-out */
+html .dg-ask:not(#z):not(#y) { background: rgb(104,46,60) !important; background-image: none !important; border: 0 !important; box-shadow: 0 10px 28px rgba(0,0,0,0.4) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;}
+html .dg-ask p:not(#z) { color: rgb(255,226,230) !important;}
+html .dg-ask .dg-askgo:not(#z):not(#y) { background: transparent !important; background-image: none !important; box-shadow: none !important; color: rgb(255,226,230) !important; transition: background-color .15s;}
+html .dg-ask .dg-askgo:hover:not(#z):not(#y), html .dg-ask .dg-askgo:focus-visible:not(#z):not(#y) { background: rgb(158,60,76) !important; color: #fff !important; transform: none !important;}
+html .dg-ask .dg-askgo .dg-mi:not(#z) { color: rgb(226,176,186) !important; opacity: 1;}
+html .dg-ask .dg-askgo:hover .dg-mi:not(#z) { color: rgb(255,226,230) !important;}
 </style>
 <script>
 /* Section rail (mirrors the Swift app): a Classes / Booklets / Diagnostics switch, the mode switch, then a bottom section that changes with the switch.
@@ -8792,16 +9133,21 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
 
   /* Classes */
   const bNew = mkBtn('sec-new', 'New class', ic('<path d="M12 5v14M5 12h14"/>')); bNew.addEventListener('click', () => { const t = $('new-class'); if (t) t.click(); });
-  const bEdit = mkBtn('sec-edit', 'Edit students', ic('<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3"/>')); bEdit.addEventListener('click', () => { const t = $('edit-students'); if (t) t.click(); });
+  const bEdit = mkBtn('sec-edit', 'Edit 9s on the tiles', ic('<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3"/>')); bEdit.setAttribute('aria-pressed', 'false');
+  bEdit.addEventListener('click', () => { const r = $('roster'); if (!r) return; const on = !r.classList.contains('edit9'); r.classList.toggle('edit9', on); bEdit.classList.toggle('on', on); document.body.classList.toggle('ed9', on); if (on && window.__ensureCed) window.__ensureCed(); if (!on) { const p = document.getElementById('tile-ed'); if (p) p.hidden = true; } bEdit.setAttribute('aria-pressed', String(on)); bEdit.title = on ? 'Editing 9s on the tiles: click to switch off' : 'Edit 9s on the tiles'; });
   const bAward = mkBtn('sec-award', 'Award 9s to everyone', ic('<path d="M12 4l2.4 5 5.4.7-4 3.7 1 5.4L12 16.1 7.2 18.8l1-5.4-4-3.7 5.4-.7z"/>')); bAward.addEventListener('click', () => { if (window.rewardAllActive) window.rewardAllActive(); });
   const bDl = mkBtn('sec-dl', 'Download every class’s 9s (CSV)', ic('<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19.5h14"/>')); bDl.addEventListener('click', () => { if (window.exportNines) window.exportNines(); });
+  const SW = '<svg class="ic e9sw" viewBox="0 0 28 24" aria-hidden="true" style="stroke:none;width:28px;height:24px"><rect class="e9tr" x="1.5" y="4.5" width="25" height="15" rx="7.5" style="fill:none;stroke:currentColor;stroke-width:2"/><circle class="e9kn" cx="9" cy="12" r="4" style="fill:currentColor"/></svg>';
+  const bE9 = mkBtn('sec-e9', 'Edit 9s on the tiles', SW); bE9.setAttribute('aria-pressed', 'false');
+  bE9.addEventListener('click', () => { const r = $('roster'); if (!r) return; const on = !r.classList.contains('edit9'); r.classList.toggle('edit9', on); bE9.classList.toggle('on', on); bE9.setAttribute('aria-pressed', String(on)); bE9.title = on ? 'Editing 9s on the tiles: click to switch off' : 'Edit 9s on the tiles'; });
   [bNew, bEdit, bAward, bDl].forEach((b) => pC.appendChild(b));
 
   /* Booklets: choose booklet, periodic table, calculator, timer */
   if (keep['book-btn']) pB.appendChild(keep['book-btn']);
-  const bPt = mkBtn('pt-btn', 'Periodic table', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="12" y="17.2" text-anchor="middle" font-family="LL Quicksand, Arial, sans-serif" font-weight="800" font-size="15" style="fill:currentColor;stroke:none">P</text></svg>');
+  const bPt = mkBtn('pt-btn', 'Periodic table', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="11.65" y="16.2" text-anchor="middle" font-weight="800" font-size="12.5" style="fill:currentColor;stroke:none">Pt</text></svg>');
   const bCalc = mkBtn('calc-btn', 'Calculator', '<svg class="ic" viewBox="0 0 22 27" aria-hidden="true" style="stroke:none;width:22px;height:27px"><rect x="1" y="1" width="20" height="25" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><rect x="6" y="6" width="10" height="4" rx="1.5" style="fill:currentColor"/><rect x="6" y="14" width="4.5" height="4.5" rx="1.2" style="fill:currentColor"/><rect x="11.5" y="14" width="4.5" height="4.5" rx="1.2" style="fill:currentColor"/><rect x="6" y="20.5" width="4.5" height="4.5" rx="1.2" style="fill:currentColor"/><rect x="11.5" y="20.5" width="4.5" height="4.5" rx="1.2" style="fill:currentColor"/></svg>');
-  pB.appendChild(bPt); pB.appendChild(bCalc);
+  const bDs = mkBtn('ds-btn', 'Data sheet', '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><rect x="1.5" y="1.5" width="21" height="21" rx="5" style="fill:none;stroke:currentColor;stroke-width:2"/><text x="11.05" y="17.8" text-anchor="middle" font-style="italic" font-weight="800" font-size="16" style="fill:currentColor;stroke:none">f</text></svg>');
+  pB.appendChild(bPt); pB.appendChild(bDs); pB.appendChild(bCalc);
   /* the timer lives in the static area, under the Playing / Paused / Marking toggle */
   const tmGrp = el('div', '', 'sec-timer'); if (keep['timer-btn']) tmGrp.appendChild(keep['timer-btn']);
 
@@ -8881,7 +9227,7 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
   /* ---- Students pop-out: rail stays visible beside it; the rail's Classes buttons replace its own button row ---- */
   if (ov) {
     const so = $('so-acts');
-    if (so) { so.querySelectorAll('.so-act[title="New class"], .so-act[title="Award 9s to everyone"], .so-act[title="Download 9s"], .so-sep, .so-edwrap').forEach((n) => n.remove()); }
+    if (so) { so.querySelectorAll('.so-t9, .so-act[title="New class"], .so-act[title="Award 9s to everyone"], .so-act[title="Download 9s"], .so-sep, .so-edwrap').forEach((n) => n.remove()); }
     const place = () => { ov.style.setProperty('--ovl', Math.round(rail.getBoundingClientRect().right + 8) + 'px'); };
     place(); addEventListener('resize', place);
     new MutationObserver(() => { place(); if (!ov.hidden && cur !== 0) setSection(0); else if (ov.hidden && cur === 0) setSection(1); }).observe(ov, { attributes: true, attributeFilter: ['hidden'] });
@@ -8948,6 +9294,7 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
     [...leg.children].forEach((b, i) => b.classList.toggle('on', i === filt));
   }
   paintPT(); ptBox.appendChild(grid); ptBox.appendChild(leg); makePop('pt-pop', bPt, 'Periodic table', ptBox);
+  { const dsBox = el('div', 'ds-box'); dsBox.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0'; const dsp = makePop('ds-pop', bDs, 'Data sheet', dsBox, () => { window.LLDataSheet(dsBox); window.LLDSSize(dsp); }); }
 
   /* calculator */
   const cBox = el('div'), disp = el('div', 'cc-disp'), keys = el('div', 'cc-keys'); cBox.appendChild(disp); cBox.appendChild(keys);
@@ -9025,7 +9372,7 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
   }
 
   /* a cross to close New class / Join class, Co-teachers and Edit class */
-  [['modal', 'modal-cancel'], ['co-modal', 'co-close'], ['student-modal', 'e-cancel']].forEach(([mid, cid]) => {
+  [['co-modal', 'co-close'], ['student-modal', 'e-cancel']].forEach(([mid, cid]) => {
     const m = $(mid); if (!m || m.querySelector('.mx')) return;
     const b = el('button', 'mx'); b.type = 'button'; b.title = 'Close'; b.setAttribute('aria-label', 'Close');
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -9135,7 +9482,7 @@ html body #login .login-card > *:not(.logo):not(h1):not(.back-link):not(#z):not(
   /* the waves always sit just under the Playing / clock icons, so those two are always set apart from the section buttons */
   const edge = () => { const a = rail.querySelector('#sec-adapt'); return a ? a.offsetTop : h * .4; };
   const draw = (t) => {
-    const nw = rail.clientWidth, nh = Math.max(rail.clientHeight, rail.scrollHeight), nk = window.devicePixelRatio || 1; if (!nw || !nh) return;
+    const nw = rail.clientWidth, nh = Math.max(rail.clientHeight, (() => { let m = 0; Array.prototype.forEach.call(rail.children, (k) => { if (k !== c && k.offsetHeight) m = Math.max(m, k.offsetTop + k.offsetHeight); }); return m + 8; })()), nk = window.devicePixelRatio || 1; if (!nw || !nh) return;
     if (nw !== w || nh !== h || nk !== k) { w = nw; h = nh; k = nk; c.style.height = h + 'px'; c.width = Math.round(w * k); c.height = Math.round(h * k); g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); }
     const tg = COLS[+rail.getAttribute('data-sec')] || COLS[1]; for (let i = 0; i < 3; i++) cur[i] += (tg[i] - cur[i]) * .14;
     const rgb = cur.map(Math.round).join(',');
@@ -9190,7 +9537,17 @@ window.__confetti = function (card) {
 };
 
 /* ---- remember which rail button was pressed so its pop-up lines up with it ---- */
-document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#sec-adapt .btn, #sec-adapt button'); if (!b) return; const r = b.getBoundingClientRect(); document.documentElement.style.setProperty('--pop-top', Math.max(8, Math.round(r.top - 20)) + 'px'); }, true);
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#sec-adapt .btn, #sec-adapt button'); if (!b) return; const r = b.getBoundingClientRect(); if (!r.width || !r.height) return; window.__popBtnTop = r.top; document.documentElement.style.setProperty('--pop-top', Math.max(8, Math.round(r.top - 20)) + 'px'); }, true);
+/* the diagnostics pop-out opens beside the button that was pressed, and is nudged up so it always fits on screen (like the other pop-outs) */
+(function () {
+  const m = document.getElementById('diag-modal'); if (!m) return;
+  const fit = () => { const c = m.querySelector('.modal-card'); if (m.hidden || !c) return;
+    const h = c.offsetHeight, a = (window.__popBtnTop == null ? 120 : window.__popBtnTop - 20);
+    document.documentElement.style.setProperty('--dg-top', Math.max(8, Math.min(a, innerHeight - h - 8)) + 'px'); };
+  // placed once when it opens (or when a different rail button opens it) and then left alone, so adding / removing questions never moves it; a tall card scrolls inside instead
+  new MutationObserver(() => { fit(); setTimeout(fit, 60); }).observe(m, { attributes: true, attributeFilter: ['hidden', 'data-solo'] });
+  addEventListener('resize', fit);
+})();
 
 /* ---- clicking outside a rail pop-up closes it ---- */
 [['modal', '#modal-cancel'], ['student-modal', '#e-cancel'], ['diag-modal', '[data-d="close"]']].forEach(([id, sel]) => {
@@ -9255,7 +9612,7 @@ window.llLibFmt = (m) => { const d = new Date(m.used), mb = m.size / 1048576; re
   const lb = document.createElement('button'); lb.type = 'button'; lb.className = 'btn'; lb.id = 'lib-btn'; lb.title = 'Old booklets'; lb.setAttribute('aria-label', 'Old booklets');
   lb.innerHTML = (window.LL_SF && window.LL_SF['folder.fill']) || '<svg class="ic" viewBox="0 0 24 24"><path d="M3 8c0-1.3 1-2.3 2.3-2.3h3.5l2.6 1.7h7.3c1.3 0 2.3 1 2.3 2.3v7.6c0 1.3-1 2.3-2.3 2.3H5.3C4 19.6 3 18.6 3 17.3z" fill="currentColor"/></svg>';
   bb.after(lb);
-  { const v = lb.querySelector('svg'); if (v) { v.style.setProperty('width', '26px', 'important'); v.style.setProperty('height', '26px', 'important'); } }
+  { const v = lb.querySelector('svg'); if (v) { v.style.setProperty('width', '31px', 'important'); v.style.setProperty('height', '31px', 'important'); } }
   const pop = document.createElement('div'); pop.className = 'rail-pop'; pop.id = 'lib-pop'; pop.hidden = true; pop.btn = lb;
   pop.innerHTML = '<div class="rp-title">This class\u2019s booklets</div><div class="lib-box"><div class="lib-list"></div><div class="lib-note">Kept in this browser with no expiry. Each class has its own list. Renaming or deleting here changes what this class\u2019s students see too.</div></div>';
   document.body.appendChild(pop);
@@ -9331,6 +9688,127 @@ window.llLibFmt = (m) => { const d = new Date(m.used), mb = m.size / 1048576; re
 })();
 
 document.documentElement.classList.add('ll-ready');
+
+window.LLFlatIcons = (function () {
+  const w = (b) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.1;stroke-linejoin:round;stroke-linecap:round">' + b + '</svg>';
+  return {
+    off: w('<rect x="5.5" y="3.5" width="13" height="17" rx="2.6"/><path d="M10.5 17.4h3"/>'),
+    on: w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>'),
+    choice: '<span class="ft-ico">' + w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>') + '<span class="ft-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></span></span>'
+  };
+})();
+
+/* ---- Flat tablets (teacher): Off, Tilted for everyone, or Students choose. Sits in the permanent section just above the timer ---- */
+(function () {
+  if (document.getElementById('flat-btn')) return;
+  const tm = document.getElementById('sec-timer'); if (!tm || !tm.parentNode) return;
+  const I = window.LLFlatIcons, T = { off: 'Flat tablets: off. Click to tilt every student’s screen', on: 'Flat tablets: ON for the whole class. Click to let students choose', choice: 'Flat tablets: students choose for themselves. Click to turn off' };
+  const g = document.createElement('div'); g.id = 'sec-flat';
+  const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'btn'; fb.id = 'flat-btn'; g.appendChild(fb); tm.parentNode.insertBefore(g, tm);
+  const paint = () => { const m = window.__flatMode || 'off'; fb.innerHTML = I[m]; fb.dataset.mode = m; fb.classList.toggle('open', m !== 'off'); fb.title = T[m]; fb.setAttribute('aria-label', T[m]); };
+  fb.addEventListener('click', (e) => { e.stopPropagation(); const m = window.__flatMode || 'off'; window.__flatMode = m === 'off' ? 'on' : m === 'on' ? 'choice' : 'off'; paint(); if (window.__flatSet) window.__flatSet(window.__flatMode); });
+  window.addEventListener('ll-flat', paint); paint();
+})();
+
+/* ---- AQA GCSE Physics Equations Sheet (2026), tabbed in the order of the printed sheet; symbols / words / units ---- */
+window.LLDataSheet = function (box) {
+  if (box.__built) return; box.__built = true;
+  const F = (n, d) => '<span class="ds-fr"><i>' + n + '</i><i>' + d + '</i></span>';
+  /* [name, symbols, higher-tier only, words, units] */
+  const S = [
+    ['Energy', [
+      ['Kinetic energy', '<em>E</em><sub>k</sub> = ½ <em>m</em> <em>v</em><sup>2</sup>', 0, 'kinetic energy = 0.5 × mass × (speed)²', 'J = ½ × kg × (m/s)²'],
+      ['Elastic potential energy', '<em>E</em><sub>e</sub> = ½ <em>k</em> <em>e</em><sup>2</sup>', 0, 'elastic potential energy = 0.5 × spring constant × (extension)²', 'J = ½ × N/m × m²'],
+      ['Gravitational potential energy', '<em>E</em><sub>p</sub> = <em>m</em> <em>g</em> <em>h</em>', 0, 'gravitational potential energy = mass × gravitational field strength × height', 'J = kg × N/kg × m'],
+      ['Change in thermal energy', 'Δ<em>E</em> = <em>m</em> <em>c</em> Δθ', 0, 'change in thermal energy = mass × specific heat capacity × temperature change', 'J = kg × J/kg°C × °C'],
+      ['Power', '<em>P</em> = ' + F('<em>E</em>', '<em>t</em>'), 0, 'power = energy transferred ÷ time', 'W = J ÷ s'],
+      ['Power', '<em>P</em> = ' + F('<em>W</em>', '<em>t</em>'), 0, 'power = work done ÷ time', 'W = J ÷ s'],
+      ['Efficiency', 'efficiency = ' + F('useful output energy transfer', 'total input energy transfer'), 0, 'efficiency = useful output energy transfer ÷ total input energy transfer', 'no unit (a ratio, or a %)'],
+      ['Efficiency', 'efficiency = ' + F('useful power output', 'total power input'), 0, 'efficiency = useful power output ÷ total power input', 'no unit (a ratio, or a %)']]],
+    ['Electricity', [
+      ['Charge flow', '<em>Q</em> = <em>I</em> <em>t</em>', 0, 'charge flow = current × time', 'C = A × s'],
+      ['Potential difference', '<em>V</em> = <em>I</em> <em>R</em>', 0, 'potential difference = current × resistance', 'V = A × Ω'],
+      ['Electrical power', '<em>P</em> = <em>V</em> <em>I</em>', 0, 'power = potential difference × current', 'W = V × A'],
+      ['Electrical power', '<em>P</em> = <em>I</em><sup>2</sup> <em>R</em>', 0, 'power = (current)² × resistance', 'W = A² × Ω'],
+      ['Energy transferred', '<em>E</em> = <em>P</em> <em>t</em>', 0, 'energy transferred = power × time', 'J = W × s'],
+      ['Energy transferred', '<em>E</em> = <em>Q</em> <em>V</em>', 0, 'energy transferred = charge flow × potential difference', 'J = C × V']]],
+    ['Matter', [
+      ['Density', 'ρ = ' + F('<em>m</em>', '<em>V</em>'), 0, 'density = mass ÷ volume', 'kg/m³ = kg ÷ m³'],
+      ['Thermal energy for a change of state', '<em>E</em> = <em>m</em> <em>L</em>', 0, 'thermal energy for a change of state = mass × specific latent heat', 'J = kg × J/kg'],
+      ['Gas at constant temperature', '<em>p</em> <em>V</em> = constant', 0, 'pressure × volume = constant', 'Pa × m³ = constant']]],
+    ['Forces', [
+      ['Weight', '<em>W</em> = <em>m</em> <em>g</em>', 0, 'weight = mass × gravitational field strength', 'N = kg × N/kg'],
+      ['Work done', '<em>W</em> = <em>F</em> <em>s</em>', 0, 'work done = force × distance (along the line of action of the force)', 'J = N × m'],
+      ['Force on a spring', '<em>F</em> = <em>k</em> <em>e</em>', 0, 'force exerted by a spring = spring constant × extension', 'N = N/m × m'],
+      ['Moment of a force', '<em>M</em> = <em>F</em> <em>d</em>', 0, 'moment of a force = force × distance (normal to the direction of the force)', 'N m = N × m'],
+      ['Pressure', '<em>p</em> = ' + F('<em>F</em>', '<em>A</em>'), 0, 'pressure = force normal to a surface ÷ area of that surface', 'Pa = N ÷ m²'],
+      ['Pressure in a liquid column', '<em>p</em> = <em>h</em> ρ <em>g</em>', 1, 'pressure due to a column of liquid = height of column × density of liquid × gravitational field strength', 'Pa = m × kg/m³ × N/kg']]],
+    ['Motion', [
+      ['Distance travelled', '<em>s</em> = <em>v</em> <em>t</em>', 0, 'distance travelled = speed × time', 'm = m/s × s'],
+      ['Acceleration', '<em>a</em> = ' + F('Δ<em>v</em>', '<em>t</em>'), 0, 'acceleration = change in velocity ÷ time taken', 'm/s² = m/s ÷ s'],
+      ['Constant acceleration', '<em>v</em><sup>2</sup> − <em>u</em><sup>2</sup> = 2 <em>a</em> <em>s</em>', 0, '(final velocity)² − (initial velocity)² = 2 × acceleration × distance', '(m/s)² = 2 × m/s² × m'],
+      ['Resultant force', '<em>F</em> = <em>m</em> <em>a</em>', 0, 'resultant force = mass × acceleration', 'N = kg × m/s²'],
+      ['Momentum', '<em>p</em> = <em>m</em> <em>v</em>', 1, 'momentum = mass × velocity', 'kg m/s = kg × m/s'],
+      ['Force and momentum', '<em>F</em> = ' + F('<em>m</em> Δ<em>v</em>', 'Δ<em>t</em>'), 1, 'force = change in momentum ÷ time taken', 'N = kg m/s ÷ s']]],
+    ['Waves', [
+      ['Period', '<em>T</em> = ' + F('1', '<em>f</em>'), 0, 'period = 1 ÷ frequency', 's = 1 ÷ Hz'],
+      ['Wave speed', '<em>v</em> = <em>f</em> λ', 0, 'wave speed = frequency × wavelength', 'm/s = Hz × m'],
+      ['Magnification', 'magnification = ' + F('image height', 'object height'), 0, 'magnification = image height ÷ object height', 'no unit (a ratio)']]],
+    ['Magnetism', [
+      ['Force on a conductor in a magnetic field', '<em>F</em> = <em>B</em> <em>I</em> <em>l</em>', 1, 'force on a conductor (at right angles to a magnetic field) carrying a current = magnetic flux density × current × length', 'N = T × A × m'],
+      ['Transformer voltages', F('<em>V</em><sub>p</sub>', '<em>V</em><sub>s</sub>') + ' = ' + F('<em>n</em><sub>p</sub>', '<em>n</em><sub>s</sub>'), 1, 'p.d. across primary coil ÷ p.d. across secondary coil = number of turns in primary coil ÷ number of turns in secondary coil', 'V ÷ V = turns ÷ turns (no unit)'],
+      ['Ideal transformer power', '<em>V</em><sub>s</sub> <em>I</em><sub>s</sub> = <em>V</em><sub>p</sub> <em>I</em><sub>p</sub>', 1, 'p.d. across secondary × current in secondary = p.d. across primary × current in primary', 'V × A = V × A']]]
+  ];
+  const head = document.createElement('div'); head.className = 'ds-h';
+  head.innerHTML = '<div class="ds-t"><b>Physics Equations Sheet</b><span>AQA GCSE · 2026</span></div><div class="ds-seg" role="group" aria-label="Also show"><em>Also show</em><button type="button" data-c="w" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></i>Words</button><button type="button" data-c="u" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></i>Units</button></div>';
+  const tabs = document.createElement('div'); tabs.className = 'ds-tabs'; tabs.setAttribute('role', 'tablist');
+  const colh = document.createElement('div'); colh.className = 'ds-r ds-colh';
+  const body = document.createElement('div'); body.className = 'ds-body';
+  box.appendChild(head); box.appendChild(tabs); box.appendChild(colh); box.appendChild(body);
+  let cur = 0; const on = { s: 1, w: 0, u: 0 };
+  const LAB = { s: 'Symbols', w: 'Words', u: 'Units' }, IDX = { s: 1, w: 3, u: 4 }, WID = { s: 'minmax(0,1fr)', w: 'minmax(0,1.9fr)', u: 'minmax(0,1.2fr)' };
+  const cols = () => ['s', 'w', 'u'].filter((k) => on[k]);
+  const draw = () => {
+    const cs = cols(), tpl = 'minmax(0,1fr) ' + cs.map((k) => WID[k]).join(' ');
+    box.dataset.cols = cs.join('');
+    colh.style.gridTemplateColumns = tpl; colh.innerHTML = '<span></span>' + cs.map((k) => '<span>' + LAB[k] + '</span>').join('');
+    body.innerHTML = '';
+    S[cur][1].forEach((r) => { const d = document.createElement('div'); d.className = 'ds-r'; d.style.gridTemplateColumns = tpl;
+      d.innerHTML = '<span class="ds-w">' + (r[2] ? '<span class="ds-ht">HT</span>' : '') + '<span>' + r[0] + '</span></span>' + cs.map((k) => { const tx = /^(efficiency|magnification) =/.test(r[1]); if (k === 'w' && tx) return ''; return '<span class="ds-f ds-' + k + (k === 's' && tx ? ' ds-tx' : '') + '"' + (k === 's' && tx && cs.indexOf('w') > -1 ? ' style="grid-column: span 2"' : '') + '>' + r[IDX[k]] + '</span>'; }).join(''); body.appendChild(d); });
+  };
+  const show = (i) => { cur = i; Array.prototype.forEach.call(tabs.children, (b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i ? 'true' : 'false'); }); body.scrollTop = 0; draw(); };
+  S.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ds-tab'; b.setAttribute('role', 'tab'); b.textContent = s[0]; b.addEventListener('click', () => show(i)); tabs.appendChild(b); });
+  head.querySelectorAll('.ds-seg button').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.c;   /* symbols always stay; words and units are ticked on or off */
+    on[k] = on[k] ? 0 : 1; b.classList.toggle('on', !!on[k]); b.setAttribute('aria-pressed', on[k] ? 'true' : 'false'); draw(); }));
+  show(0);
+};
+/* make the pop-out exactly the size of the periodic-table pop-out */
+window.LLDSSize = function (pop) {
+  const pt = document.getElementById('pt-pop'); if (!pt || !pop) return;
+  const was = pt.hidden, vis = pt.style.visibility; pt.hidden = false; pt.style.visibility = 'hidden';
+  const w = pt.offsetWidth, h = pt.offsetHeight; pt.hidden = was; pt.style.visibility = vis;
+  if (w > 0) { pop.style.width = w + 'px'; pop.style.height = h + 'px'; }
+};
+
+</script>
+
+<script>
+/* keep the screen awake (Screen Wake Lock). It is released by the browser when the tab is hidden, so ask again whenever it comes back or the user touches the page. */
+(function () {
+  if (!('wakeLock' in navigator)) return;
+  let lock = null, busy = false;
+  const grab = async () => {
+    if (busy || document.hidden || (lock && !lock.released)) return;
+    busy = true;
+    try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch (e) {}
+    busy = false;
+  };
+  document.addEventListener('visibilitychange', grab);
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((t) => document.addEventListener(t, grab, { passive: true }));
+  addEventListener('focus', grab); addEventListener('pageshow', grab);
+  setInterval(grab, 20000); grab();
+})();
 </script>
 </body>
 </html>
