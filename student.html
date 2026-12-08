@@ -1592,6 +1592,7 @@ window.PV = function (o) {
       for (let i = 0; i < S.els.length; i++) { if (!shown(i)) continue; last = i; if (pgTop(i) + S.els[i].offsetHeight + GAP / 2 > cY) { ai = i; break; } }
       if (ai < 0) ai = last; if (ai < 0) return; const el = S.els[ai];
       { const rr0 = el.getBoundingClientRect(); S.pzs = { sfx: rr0.width ? (cx - rr0.left) / rr0.width : .5, sfy: rr0.height ? (cy - rr0.top) / rr0.height : 0 }; }
+      document.documentElement.classList.add('ll-pinching'); clearTimeout(S.pf);
       S.pz = { cx, cy, sfx: S.pzs.sfx, sfy: S.pzs.sfy, z0: S.zoom, z: S.zoom, ai, fx: el.offsetWidth ? (cX - pgLeft(ai)) / el.offsetWidth : .5, fy: el.offsetHeight ? (cY - pgTop(ai)) / el.offsetHeight : 0, kx, ky, r, lx: lx, ly: ly, rt: 0 };
     },
     pinchMove(ratio, cx, cy) {
@@ -1606,6 +1607,7 @@ window.PV = function (o) {
     },
     pinchEnd() {
       const p = S.pz; if (!p) return; S.pz = null;
+      clearTimeout(S.pf); S.pf = setTimeout(() => document.documentElement.classList.remove('ll-pinching'), 500);
       layout(); anchor(p); render();
       requestAnimationFrame(() => { anchor(p); requestAnimationFrame(() => anchor(p)); });   /* some touch browsers update the scroll range a moment late: put the spot back again once it has */
       S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
@@ -1659,6 +1661,10 @@ html #dg-ov .dg-card #dg-hide.xclose:hover:not(#z), html #dg-ov .dg-card #dg-x.x
 
 /* tilted screen: while the booklet is being zoomed, drop the expensive screen-glow filter and tilt animation so pinching stays smooth */
 html.ll-flat.ll-zooming #ll-glow:not(#z):not(#y) { display: none !important;}
+/* touch pinch on a tilted screen: fade the glow layer out (not switched off, so there is no flash) while the booklet is moving, so its filter can't show the page's rendering tiles */
+html.ll-flat #ll-glow:not(#z):not(#y) { transition: opacity .22s ease;}
+html.ll-flat.ll-pinching #ll-glow:not(#z):not(#y) { opacity: 0 !important;}
+html.ll-pinching .pv-page:not(#z) { box-shadow: none !important;}
 html.ll-flat.ll-zooming body:not(#z) { transition: none !important;}
 /* mouse / trackpad screens only: on touch tablets this hint can stop finger-scrolling inside the tilted page */
 @media (hover: hover) and (pointer: fine) { html.ll-flat.ll-zooming body:not(#z) { will-change: transform;} html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;} }
