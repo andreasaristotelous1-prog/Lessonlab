@@ -1566,7 +1566,17 @@ window.PV = function (o) {
       S.zoom = z; layout(!!live); put(g); S.pin = g;
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = S.pin ? grab(S.pin.ax, S.pin.ay) : null; layout(); if (g2) put(g2); render(); }, 160);
     },
-    count() { return S.els.length; }
+    count() { return S.els.length; },
+    grab, 
+    /* touch pinch: drive the zoom straight from the fingers (no smoothing), keeping the grabbed spot of the page under the fingers' centre */
+    pinch(z, g, cx, cy) {
+      z = Math.min(Math.max(z, o.minZoom || 1), o.maxZoom || 5); if (!S.doc || !g) return;
+      const r = area.getBoundingClientRect();
+      { const H = document.documentElement; if (H.classList.contains('ll-flat')) { H.classList.add('ll-zooming'); clearTimeout(S.zf); S.zf = setTimeout(() => H.classList.remove('ll-zooming'), 380); } }
+      if (Math.abs(z - S.zoom) > .0005) { S.zoom = z; layout(true); }
+      g.ax = cx - r.left; g.ay = cy - r.top; put(g); S.pin = g;
+      clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = grab(g.ax, g.ay); layout(); if (g2) put(g2); render(); }, 160);
+    }
   };
 };
 </script>
@@ -1900,16 +1910,22 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
     })(scrollArea);
     /* pinch to zoom on touch screens (booklet area only) */
     (function (el) {
-      let d0 = 0, z0 = 1;
+      let d0 = 0, z0 = 1, g0 = null, raf = 0, last = null;
       const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-      el.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = zoom; } }, { passive: true });
+      el.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          d0 = dist(e.touches) || 1; zTgt = null; z0 = pv.zoom;
+          const r = el.getBoundingClientRect(), cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          g0 = pv.grab(cx - r.left, cy - r.top);   /* the exact spot of the page between the fingers */
+        }
+      }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if (e.touches.length !== 2 || !d0) return;
         e.preventDefault();
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        setZoom(z0 * dist(e.touches) / d0, cx, cy);
+        last = { z: z0 * dist(e.touches) / d0, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (last && d0) pv.pinch(last.z, g0, last.cx, last.cy); });   /* at most once per frame */
       }, { passive: false });
-      el.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+      el.addEventListener('touchend', (e) => { if (e.touches.length < 2) { d0 = 0; g0 = null; last = null; } }, { passive: true });
     })(scrollArea);
     /* tilted screen on a touch tablet: finger-scroll the booklet ourselves (the browser's own scrolling can stall inside the tilted, scaled page) */
     (function (el) {
