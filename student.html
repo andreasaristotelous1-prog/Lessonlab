@@ -1930,8 +1930,9 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
     /* Safari trackpad pinch (gesture events), booklet area only */
     (function (el) {
       let z0 = 1;
-      el.addEventListener('gesturestart', (e) => { e.preventDefault(); z0 = zoom; });
-      el.addEventListener('gesturechange', (e) => { e.preventDefault(); setZoom(z0 * e.scale, e.clientX, e.clientY); });
+      const touchy = () => window.matchMedia('(pointer: coarse)').matches;   /* on a tablet the finger pinch below does the zooming: Safari's gesture events must not drive a second zoom at the same time */
+      el.addEventListener('gesturestart', (e) => { e.preventDefault(); if (!touchy()) z0 = zoom; });
+      el.addEventListener('gesturechange', (e) => { e.preventDefault(); if (!touchy()) setZoom(z0 * e.scale, e.clientX, e.clientY); });
     })(scrollArea);
     /* pinch to zoom on touch screens (booklet area only) */
     (function (el) {
