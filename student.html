@@ -1441,7 +1441,7 @@ window.PV = function (o) {
     // browser was redoing that for the whole document, every frame. With liveOnly, a frame mid-gesture
     // only resizes the pages actually on screen; the ones scrolled out of view catch up once it settles
     // (160ms later, see setZoom) — invisible while off-screen, so there's nothing to see snap into place.
-    const w = fitW() * S.zoom;
+    const w = Math.round(fitW() * S.zoom);   /* whole pixels only: fractional widths make the browser's drawing tiles overlap at their edges */
     let vis = null;
     if (liveOnly && S.els.length > 4) {
       const H = area.clientHeight; vis = new Set();
