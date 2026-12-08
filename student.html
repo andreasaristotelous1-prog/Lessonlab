@@ -1362,7 +1362,9 @@ window.LB = (function () {
     },
     hit(cv, ev) {
       const st = states.get(cv); if (!window.__labbook || !st) return null;
-      const r = cv.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+      const r = cv.getBoundingClientRect(); let fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+      // tilted ("flat tablet") screen: the page is in perspective, so its bounding box is not the page. Ask the browser where, on the page itself, the pointer is.
+      if (document.documentElement.classList.contains('ll-flat') && ev.target === cv && typeof ev.offsetX === 'number' && cv.offsetWidth && cv.offsetHeight) { fx = ev.offsetX / cv.offsetWidth; fy = ev.offsetY / cv.offsetHeight; }
       return st.boxes.find((b) => fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h) || null;
     },
     reveal(cv, b) {
@@ -1409,6 +1411,17 @@ window.LB = (function () {
 })();
 </script>
 <script>
+/* tilted screens: centre a pop-out on its button, measured on screen, then converted back into layout pixels */
+window.__llCenter = function (pop, btn) {
+  try {
+    if (!document.documentElement.classList.contains('ll-flat') || !pop || !btn) return;
+    for (let k = 0; k < 3; k++) {
+      const pr = pop.getBoundingClientRect(), br = btn.getBoundingClientRect(); if (!pr.height) return;
+      const d = (br.top + br.height / 2) - (pr.top + pr.height / 2); if (Math.abs(d) < 1) break;
+      pop.style.top = ((parseFloat(pop.style.top) || 0) + d * (pop.offsetHeight / pr.height)) + 'px';
+    }
+  } catch (_) {}
+};
 /* PV: a continuous PDF viewer. All pages sit one under the other in a single scroll, drawn only when near the screen. */
 window.PV = function (o) {
   const area = o.area, host = o.host, GAP = o.gap == null ? 12 : o.gap;
@@ -1417,7 +1430,9 @@ window.PV = function (o) {
   const dpr = () => Math.min(window.devicePixelRatio || 1, o.dprCap || 2);
   const ky = () => 1;   /* flat-tablet view: pages are drawn this much taller, so they look right from an angle */
   const fitW = () => { const cs = getComputedStyle(area); return Math.max(160, area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (o.side || 0) * 2); };
-  const top = (i) => S.els[i].getBoundingClientRect().top - area.getBoundingClientRect().top;
+  // distance of a page from the top of the viewer. On a tilted ("flat tablet") screen the page is shrunk and in perspective, so screen measurements are not scroll units: measure in layout pixels there.
+  const lt = (el) => { let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; return y; };
+  const top = (i) => document.documentElement.classList.contains('ll-flat') ? lt(S.els[i]) - lt(area) - area.clientTop - area.scrollTop : S.els[i].getBoundingClientRect().top - area.getBoundingClientRect().top;
   const shown = (i) => !S.lock || S.lock === i + 1;
 
   function layout(liveOnly) {
@@ -1439,7 +1454,11 @@ window.PV = function (o) {
     S.els.forEach((el, i) => {
       el.style.display = shown(i) ? '' : 'none';
       if (vis && !vis.has(i)) return;
-      el.style.width = w + 'px'; el.style.height = Math.round(w * S.sizes[i][1] / S.sizes[i][0] * ky()) + 'px';
+      el.style.width = w + 'px'; const fullH = Math.round(w * S.sizes[i][1] / S.sizes[i][0] * ky()), cvx = el.firstChild;
+      if (S.crop && S.lock === i + 1 && S.crop.p === i + 1) {   /* compete mode: show only one band of the page; the canvas keeps its full size so the red boxes still line up */
+        const t = Math.round(S.crop.y0 * fullH), bt = Math.round(S.crop.y1 * fullH);
+        el.style.height = Math.max(40, bt - t) + 'px'; el.style.overflow = 'hidden'; cvx.style.height = fullH + 'px'; cvx.style.marginTop = (-t) + 'px'; cvx.style.position = 'relative';
+      } else { el.style.height = fullH + 'px'; el.style.overflow = ''; cvx.style.height = ''; cvx.style.marginTop = ''; }
     });
     area.classList.toggle('zoomed', S.zoom > 1.001);
     o.onZoom && o.onZoom(S.zoom);
@@ -1537,6 +1556,7 @@ window.PV = function (o) {
     goTo, render, layout,
     restretch() { if (!S.doc) return; const g = grab(area.clientWidth / 2, area.clientHeight * .4); S.els.forEach((el) => { el.firstChild.dataset.k = ''; }); layout(); put(g); render(); },
     setLock(n) { S.lock = n || null; layout(); if (S.lock) { S.cur = S.lock; area.scrollTop = 0; } render(); },
+    setCrop(c) { S.crop = c || null; layout(); area.scrollTop = 0; render(); },
     setZoom(z, cx, cy, live) {
       z = Math.min(Math.max(z, o.minZoom || 1), o.maxZoom || 5); if (!S.doc || Math.abs(z - S.zoom) < .001) return;
       const r = area.getBoundingClientRect(), ax = (cx == null ? r.left + r.width / 2 : cx) - r.left, ay = (cy == null ? r.top + r.height / 2 : cy) - r.top;
@@ -1588,6 +1608,20 @@ html #dg-ov .dg-card #dg-hide.xclose:hover:not(#z), html #dg-ov .dg-card #dg-x.x
 html.ll-flat.ll-zooming #ll-glow:not(#z):not(#y) { display: none !important;}
 html.ll-flat.ll-zooming body:not(#z) { transition: none !important; will-change: transform;}
 html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;}
+
+/* ===== Compete mode ===== */
+#cp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); pointer-events: none;}
+#cp-bar > * { pointer-events: auto;}
+#cp-bar .cp-lb { width: min(420px, 92vw); padding: 10px 12px; border-radius: 18px; background: rgb(66,38,58); color: rgb(250,226,240); display: flex; flex-direction: column; gap: 4px;}
+#cp-bar .cp-t { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .7;}
+#cp-bar .cp-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: .9rem; padding: 3px 6px; border-radius: 10px;}
+#cp-bar .cp-r.me { background: rgba(255,127,192,0.28);} #cp-bar .cp-r span { font-weight: 800; color: rgb(255,170,214); text-align: center;} #cp-bar .cp-em { display: inline-flex; vertical-align: middle; margin-right: 6px;} #cp-bar .cp-em svg { width: 22px; height: 22px;} #cp-bar .cp-r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-bar .cp-r em { font-style: normal; font-size: .8rem; opacity: .85;}
+#cp-bar .cp-nav { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 22px; background: rgb(66,38,58); color: #fff;}
+#cp-bar .cp-pg { font-weight: 700; font-size: .95rem; min-width: 150px; text-align: center;}
+#cp-bar button { border: 0; border-radius: 16px; padding: 12px 20px; font: 700 1rem inherit; font-family: inherit; background: rgba(0,0,0,0.28); color: #fff; cursor: pointer; touch-action: manipulation;}
+#cp-bar button.go { background: rgb(214,76,150);} #cp-bar button:disabled { opacity: .35; cursor: default;}
+html.cp-on #solo-controls { display: none !important;}
+html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
 </style>
 </head>
 <body>
@@ -1809,6 +1843,7 @@ html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-beha
     // Teacher leading: the class sees the teacher's page only. Solo work: the whole booklet scrolls.
     function applyMode() {
       if (!pdfDoc || pv.doc !== pdfDoc) return;
+      if (window.__cpOn && window.__cpOn()) { window.__cpShow(pv); return; }
       if (isSoloWork) {
         placedOnce = true; frozen = null; const wasLocked = viewLocked; if (wasLocked) matchZoom = true; viewLocked = false; pv.setLock(null);
         /* unlocking resets the scroll to the top of the booklet, so always jump back to the right page (even if it is the one already shown) */
@@ -1875,7 +1910,7 @@ html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-beha
       }, { passive: false });
       el.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
     })(scrollArea);
-    LB.attach(scrollArea, () => isSoloWork && labReveal);   // red text can only be revealed in Solo mode
+    LB.attach(scrollArea, () => (window.__cpOn && window.__cpOn()) || (isSoloWork && labReveal));   // red text can only be revealed in Solo mode
     scrollArea.addEventListener('dblclick', (e) => { if (zoom > 1.05) window.resetZoom(); else setZoom(2.2, e.clientX, e.clientY, true); });
 
     window.studentChangePage = function (delta) {
@@ -2410,6 +2445,51 @@ html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-beha
           if (pdfDoc) pv.setDoc(pdfDoc, currentPage).then(applyMode);
         });
 
+        /* ---- Compete mode: one small card at a time, a Next button, and a live leaderboard ---- */
+        {
+          let st = null, idx = 0, mine = 0, board = [], bar = null;
+          const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+          const em = (e) => { try { if (e && e[0] === '~' && window.LLE && window.LLE.svg) return window.LLE.svg(e, 22); } catch (_) {} return esc(e); };
+          const on = () => !!(st && st.on && Array.isArray(st.cards) && st.cards.length);
+          window.__cpOn = on;
+          const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+          function paintBar() {
+            if (!on()) { if (bar) { bar.remove(); bar = null; } document.documentElement.classList.remove('cp-on'); return; }
+            document.documentElement.classList.add('cp-on');
+            if (!bar) { bar = document.createElement('div'); bar.id = 'cp-bar'; document.body.appendChild(bar); }
+            const N = st.cards.length, done = mine >= N && idx >= N;
+            const rank = board.findIndex((b) => b.i === safeId) + 1;
+            const top = board.slice(0, 5);
+            bar.innerHTML = '<div class="cp-lb"><div class="cp-t">Leaderboard</div>' + (top.length ? top.map((b, k) => '<div class="cp-r' + (b.i === safeId ? ' me' : '') + '"><span>' + (k + 1) + '</span><b>' + '<span class="cp-em">' + em(b.e) + '</span>' + esc(b.n) + '</b><em>' + (b.c >= N ? 'Done' : 'Card ' + (b.c + 1)) + '</em></div>').join('') : '<div class="cp-r"><b>Be the first to finish a card</b></div>') + (rank > 5 ? '<div class="cp-r me"><span>' + rank + '</span><b>You</b><em>' + (mine >= N ? 'Done' : 'Card ' + (mine + 1)) + '</em></div>' : '') + '</div>' +
+              '<div class="cp-nav"><button type="button" id="cp-prev"' + (idx <= 0 || done ? ' disabled' : '') + '>Back</button><span class="cp-pg">' + (done ? 'All ' + N + ' cards done' : 'Card ' + (idx + 1) + ' of ' + N) + (rank ? ' · ' + ord(rank) : '') + '</span><button type="button" id="cp-next" class="go"' + (done ? ' disabled' : '') + '>' + (idx >= N - 1 ? 'Finish' : 'Next card') + '</button></div>';
+            const p = bar.querySelector('#cp-prev'), nx = bar.querySelector('#cp-next');
+            if (p) p.onclick = () => { if (idx > 0) { idx--; show(); } };
+            if (nx) nx.onclick = () => {
+              if (idx >= N) return; idx++;
+              if (idx > mine) { mine = idx; update(studentRef, { card: mine, cardAt: Date.now(), cardId: st.t0 }).catch(() => {}); }
+              show();
+            };
+          }
+          function show(p) {
+            const pvv = p || pv; if (!on() || !pdfDoc || pvv.doc !== pdfDoc) { paintBar(); return; }
+            const N = st.cards.length;
+            if (idx >= N) { pvv.setCrop(null); pvv.setLock(1); const m = document.querySelector('.canvas-scroll-area'); paintBar(); return; }
+            const c = st.cards[idx];
+            pvv.setLock(c[0]); pvv.setCrop({ p: c[0], y0: c[1], y1: c[2] }); paintBar();
+          }
+          window.__cpShow = show;
+          get(studentRef).catch(() => null);
+          onValue(ref(db, `${base}/session/compete`), (sn) => {
+            const v = sn.val(), was = on(), oldT = st && st.t0;
+            st = v;
+            if (on()) {
+              board = Array.isArray(v.board) ? v.board : [];
+              if (!was || oldT !== v.t0) { idx = 0; mine = 0; get(studentRef).then((r) => { const d = r.val() || {}; if (d.cardId === v.t0) { mine = +d.card || 0; idx = Math.min(mine, v.cards.length); } show(); }).catch(() => show()); }
+              else paintBar();
+            } else if (was) { pv.setCrop(null); paintBar(); applyMode(); }
+          });
+        }
+
         onValue(ref(db, `${base}/session/zoom`), (snap) => { const z = Number(snap.val()); teacherZoom = z >= 1 ? z : 1; });
         onValue(ref(db, `${base}/session/scrollY`), (snap) => { teacherY = snap.val(); });
         onValue(ref(db, `${base}/session/scrollX`), (snap) => { teacherX = snap.val(); });
@@ -2692,7 +2772,7 @@ html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-beha
       const col = COL[ci++ % COL.length]; cvx = cvx || document.createElement('canvas').getContext('2d');
       const fs0 = 100; cvx.font = '700 ' + fs0 + 'px ' + FF;
       const chars = Array.from(name), adv = chars.map((c, i) => cvx.measureText(c).width * .88 * ((c !== c.toLowerCase() && c === c.toUpperCase() && chars[i + 1] && chars[i + 1] !== chars[i + 1].toUpperCase()) ? .93 : 1)), tot = adv.reduce((t, v) => t + v, 0);
-      const fs = Math.max(44, Math.min(150, fs0 * Math.min(innerWidth * .78, 1400) / Math.max(tot, 1))), k = fs / fs0, W = tot * k + fs * .5, H = fs * 1.7;
+      const fs = Math.max(44, Math.min(150, fs0 * Math.min(innerWidth * .78, 1400) / Math.max(tot, 1))), k = fs / fs0, W = tot * k + fs * .5, H = fs * 1.95;
       const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.style.setProperty('--pc', col); svg.style.overflow = 'visible';
       let x = fs * .25, t = 0; const STEP = .5, DUR = .95;
       chars.forEach((c, i) => {
@@ -2706,8 +2786,8 @@ html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-beha
         x += w;
       });
       /* a flourish under the name, drawn last */
-      const y0 = fs * 1.34, x0 = fs * .15, x1 = W - fs * .15, fl = document.createElementNS(NS, 'path');
-      fl.setAttribute('d', 'M' + x0 + ' ' + y0 + ' C ' + (x0 + (x1 - x0) * .25) + ' ' + (y0 + fs * .2) + ', ' + (x0 + (x1 - x0) * .55) + ' ' + (y0 - fs * .1) + ', ' + x1 + ' ' + (y0 + fs * .05) + ' S ' + (x1 - fs * .6) + ' ' + (y0 + fs * .28) + ', ' + (x1 - fs * 1.5) + ' ' + (y0 + fs * .08));
+      const y0 = fs * 1.56, x0 = fs * .15, x1 = W - fs * .15, fl = document.createElementNS(NS, 'path');
+      fl.setAttribute('d', 'M' + x0 + ' ' + y0 + ' C ' + (x0 + (x1 - x0) * .25) + ' ' + (y0 + fs * .12) + ', ' + (x0 + (x1 - x0) * .55) + ' ' + (y0 - fs * .04) + ', ' + x1 + ' ' + (y0 + fs * .03) + ' S ' + (x1 - fs * .6) + ' ' + (y0 + fs * .18) + ', ' + (x1 - fs * 1.5) + ' ' + (y0 + fs * .06));
       fl.setAttribute('class', 'pz-fl'); fl.style.setProperty('--dl', (t + .1).toFixed(2) + 's'); svg.appendChild(fl);
       pn.classList.remove('out'); pn.innerHTML = ''; pn.appendChild(svg);
       const L = fl.getTotalLength ? fl.getTotalLength() : 600; fl.style.setProperty('--d', Math.ceil(L) + 2);
@@ -3547,8 +3627,10 @@ html.is-paused .float-brand:not(#z) { visibility: hidden !important;}
 #ds-pop .ds-f.ds-tx { opacity: .85;}
 #pause-ov .pz-name.out { opacity: 0;}
 #pause-ov .pz-name svg { max-width: 94vw; flex: none; height: auto; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--pc) 60%, transparent));}
-#pause-ov .pz-name text { fill: var(--pc); fill-opacity: 0; stroke: var(--pc); stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke .95s cubic-bezier(.5,.1,.4,1) var(--dl) forwards, pzFill .6s ease var(--fd) forwards;}
-#pause-ov .pz-name .pz-fl { fill: none; stroke: var(--pc); stroke-width: 4px; stroke-linecap: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke 1.3s cubic-bezier(.4,.1,.3,1) var(--dl) forwards;}
+#pause-ov .pz-name text { fill: var(--pc); fill-opacity: 0; stroke: var(--pc); stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke .95s cubic-bezier(.5,.1,.4,1) var(--dl) forwards, pzFill .6s ease var(--fd) forwards, pzOff .35s ease calc(var(--fd) + .6s) forwards;}
+@keyframes pzOff { to { stroke-opacity: 0;}}   /* once a letter is filled in, its drawing outline fades away, so no stray line is left on curves like the e */
+#pause-ov .pz-name .pz-fl { fill: none; stroke: var(--pc); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: var(--d); stroke-dashoffset: var(--d); animation: pzStroke 1.3s cubic-bezier(.4,.1,.3,1) var(--dl) forwards;}
+#pause-ov .pz-name text { paint-order: stroke; }   /* the letters' own outline sits behind their fill, so it can never draw over it */
 @keyframes pzStroke { to { stroke-dashoffset: 0;}}
 @keyframes pzFill { to { fill-opacity: 1;}}
 
@@ -3789,6 +3871,8 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
         wp.hidden = false; sc.scrollTop = (curPage() - 1) * ROW; mark();
         let last = curPage(); sc.addEventListener('scroll', () => { const k = mark(); if (k === last) return; last = k; clearTimeout(commitT); commitT = setTimeout(() => { goPage(k); }, 40); });   /* the booklet turns as the wheel moves */
       }
+      // a tilted screen shrinks and bends the whole page, which also bends a pop-up inside it (it shifts and the wheel stops scrolling): keep the wheel outside the page, on the real screen
+      { const host = document.documentElement.classList.contains('ll-flat') ? document.documentElement : document.body; if (wp.parentNode !== host) host.appendChild(wp); }
       wp.hidden = false;
       const r = fbr.getBoundingClientRect(); wp.style.left = Math.max(8, Math.min(r.left + r.width / 2 - wp.offsetWidth / 2, innerWidth - wp.offsetWidth - 8)) + 'px'; wp.style.top = Math.round(r.bottom + 10) + 'px';
     };
@@ -3799,6 +3883,8 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
 
   if (fbr && pgBtn) { fbr.style.cursor = 'pointer'; fbr.addEventListener('click', (e) => { const b = document.getElementById('pill-page'); if (b && e.target !== b) { e.stopPropagation(); b.click(); } }); }
   const closeMine = (except) => pops.forEach((p) => { if (p !== except && !p.hidden) { p.hidden = true; p.btn.classList.remove('open'); } });
+  const closeFlat = (e) => { const fp = document.getElementById('flat-pop'); if (!fp || fp.hidden) return; if (e && e.target && e.target.closest && (e.target.closest('#flat-pop') || e.target.closest('#flat-btn'))) return; fp.hidden = true; };
+  document.addEventListener('click', closeFlat, true);   /* any click elsewhere (another pop-out button, the page) closes the tilt pop-out; its own clicks stop before this runs on the pop-out itself, see below */
   const makePop = (id, btn, content, onOpen) => {
     const pop = el('div', 'rail-pop', id); pop.hidden = true; pop.btn = btn; pop.appendChild(content); document.body.appendChild(pop); pops.push(pop);
     btn.addEventListener('click', (e) => {
@@ -3808,7 +3894,7 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
       if (was) { pop.hidden = true; btn.classList.remove('open'); return; }
       pop.hidden = false; btn.classList.add('open'); if (onOpen) onOpen();
       const r = btn.getBoundingClientRect(); pop.style.left = (rail.getBoundingClientRect().right + 16) + 'px';
-      pop.style.top = Math.max(8, Math.min(r.top - 20, innerHeight - pop.offsetHeight - 8)) + 'px';
+      pop.style.top = Math.max(8, Math.min(r.top - 20, innerHeight - pop.offsetHeight - 8)) + 'px'; window.__llCenter(pop, btn);
     });
     pop.addEventListener('click', (e) => e.stopPropagation());
     return pop;
@@ -4135,8 +4221,12 @@ window.LLFlatIcons = (function () {
     e.stopPropagation(); if ((window.__flatClass || 'off') !== 'choice') return;
     document.querySelectorAll('.rail-pop').forEach((p) => { if (p !== pop && !p.hidden) { p.hidden = true; if (p.btn) p.btn.classList.remove('open'); } });
     if (!pop.hidden) { pop.hidden = true; return; }
-    pop.hidden = false; const r = fb.getBoundingClientRect(), rr = (document.querySelector('.s-rail') || fb).getBoundingClientRect();
-    pop.style.left = (rr.right + 16) + 'px'; pop.style.top = Math.max(8, Math.min(r.top - 40, innerHeight - pop.offsetHeight - 8)) + 'px';
+    pop.hidden = false;
+    // measured in layout pixels (not screen pixels), so the gap is the same 16px even when the screen is tilted and shrunk
+    const lay = (el) => { let x = 0, y = 0, n = el; while (n && n !== document.body && n !== document.documentElement) { x += n.offsetLeft - (n !== el ? n.scrollLeft : 0); y += n.offsetTop - (n !== el ? n.scrollTop : 0); n = n.offsetParent; } return { left: x, top: y, right: x + el.offsetWidth, bottom: y + el.offsetHeight }; };
+    const flatNow = document.documentElement.classList.contains('ll-flat'), railEl = document.getElementById('sr') || document.querySelector('.s-rail') || fb;
+    const r = flatNow ? lay(fb) : fb.getBoundingClientRect(), rr = flatNow ? lay(railEl) : railEl.getBoundingClientRect();   /* original placement */
+    pop.style.left = (railEl.getBoundingClientRect().right + 16) + 'px'; pop.style.top = Math.max(8, Math.min(r.top - (flatNow ? 110 : 40), innerHeight - pop.offsetHeight - 8)) + 'px'; window.__llCenter(pop, fb);   /* higher up on a tilted screen; left: exactly the other pop-outs' formula, so the gap matches them */
   });
   pop.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', () => { pop.hidden = true; }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
