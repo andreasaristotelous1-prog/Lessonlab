@@ -1684,6 +1684,9 @@ html.ll-flat.ll-zooming #ll-glow:not(#z):not(#y) { display: none !important;}
 html.ll-flat #ll-glow:not(#z):not(#y) { transition: opacity .6s ease;}
 html.ll-flat.ll-pinching #ll-glow:not(#z):not(#y) { opacity: 0 !important; transition: none !important;}   /* off the instant fingers touch, so the filter never sees the page rescaling; back gently afterwards */
 html.ll-pinching .pv-page:not(#z) { box-shadow: none !important;}
+/* pinching on a tilted screen: the page levels out instantly, then tilts back smoothly afterwards */
+html.ll-flat.ll-untilt body:not(#z):not(#y) { transform: none !important; transition: none !important;}
+html.ll-flat.ll-untilt #ll-glow:not(#z):not(#y) { opacity: 0 !important; transition: none !important;}
 html.ll-flat.ll-zooming body:not(#z) { transition: none !important;}
 /* mouse / trackpad screens only: on touch tablets this hint can stop finger-scrolling inside the tilted page */
 @media (hover: hover) and (pointer: fine) { html.ll-flat.ll-zooming body:not(#z) { will-change: transform;} html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;} }
@@ -1978,24 +1981,24 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
       el.addEventListener('gesturechange', (e) => { e.preventDefault(); if (!touchy()) setZoom(z0 * e.scale, e.clientX, e.clientY); });
     })(scrollArea);
     /* pinch to zoom on touch screens (booklet area only).
-       Normal screen: the original smooth zoom. Tilted screen: the anchored pinch (perspective makes the simple version drift). */
+       On a tilted screen the page is levelled out for the duration of the pinch (so the zoom is the plain, steady one), then it tilts back. */
     (function (el) {
-      let d0 = 0, z0 = 1, raf = 0, last = null, tilt = false;
+      let d0 = 0, z0 = 1, back = 0;
+      const root = document.documentElement;
       const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-      const mid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
       el.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 2 || frozen) return;   /* while paused the booklet is held still, so there is nothing to zoom */
-        d0 = dist(e.touches) || 1; zTgt = null; z0 = zoom; tilt = document.documentElement.classList.contains('ll-flat');
-        if (tilt) { const m = mid(e.touches); pv.pinchBegin(m[0], m[1]); }
+        clearTimeout(back); d0 = dist(e.touches) || 1; zTgt = null;
+        if (root.classList.contains('ll-flat') && !root.classList.contains('ll-untilt')) { root.classList.add('ll-untilt'); void document.body.offsetWidth; }
+        z0 = zoom;
       }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if (e.touches.length !== 2 || !d0) return;
-        e.preventDefault(); const m = mid(e.touches);
-        if (!tilt) { setZoom(z0 * dist(e.touches) / d0, m[0], m[1]); return; }
-        last = [dist(e.touches) / d0, m[0], m[1]];
-        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (last && d0) pv.pinchMove(last[0], last[1], last[2]); });
+        e.preventDefault();
+        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        setZoom(z0 * dist(e.touches) / d0, cx, cy);
       }, { passive: false });
-      const end = (e) => { if (e.touches.length < 2 && d0) { d0 = 0; if (tilt) { cancelAnimationFrame(raf); raf = 0; if (last) pv.pinchMove(last[0], last[1], last[2]); last = null; pv.pinchEnd(); } } };
+      const end = (e) => { if (e.touches.length < 2 && d0) { d0 = 0; clearTimeout(back); back = setTimeout(() => root.classList.remove('ll-untilt'), 450); } };
       el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true });
     })(scrollArea);
     /* tilted screen on a touch tablet: finger-scroll the booklet ourselves (the browser's own scrolling can stall inside the tilted, scaled page) */
