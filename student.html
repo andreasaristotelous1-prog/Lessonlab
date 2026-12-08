@@ -1600,13 +1600,14 @@ window.PV = function (o) {
       const z = Math.min(Math.max(want, p.z / 1.06), p.z * 1.06);   /* never change by more than a few per cent in one frame, so a fast pinch stays steady */
       p.lx = (cx - p.r.left) * p.kx - area.clientLeft; p.ly = (cy - p.r.top) * p.ky - area.clientTop;
       p.cx = cx; p.cy = cy;
-      if (Math.abs(z - p.z) > .0004) { p.z = z; S.zoom = z; layout(true); }
+      if (Math.abs(z - p.z) > .0004) { p.z = z; S.zoom = z; layout(); }   /* every page is resized each frame (not just the visible ones), so lifting your fingers never causes one big re-layout that the scroller can't keep up with */
       anchor(p);
       S.hold = performance.now() + 900;
     },
     pinchEnd() {
       const p = S.pz; if (!p) return; S.pz = null;
       layout(); anchor(p); render();
+      requestAnimationFrame(() => { anchor(p); requestAnimationFrame(() => anchor(p)); });   /* some touch browsers update the scroll range a moment late: put the spot back again once it has */
       S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
     },
     /* touch pinch: drive the zoom straight from the fingers (no smoothing), keeping the grabbed spot of the page under the fingers' centre */
