@@ -1546,6 +1546,24 @@ window.PV = function (o) {
 
   const ltx = (el) => { let x = 0; for (let n = el; n; n = n.offsetParent) x += n.offsetLeft; return x; };
   const pgTop = (i) => lt(S.els[i]) - lt(area) - area.clientTop, pgLeft = (i) => ltx(S.els[i]) - ltx(area) - area.clientLeft;
+  /* a picture of what is on screen, used while the fingers are down: scaling one small picture is smooth, scaling the real pages is not */
+  function snapHide() { if (S.snap) { S.snap.wrap.remove(); S.snap = null; } }
+  function snapShow(p) {
+    snapHide(); host.style.visibility = '';
+    const W = area.clientWidth, H = area.clientHeight, pad = .3, sc = 1.5, host0 = area.offsetParent || document.body;
+    const wrap = document.createElement('div'), inner = document.createElement('canvas'), cv = inner;
+    wrap.style.cssText = 'position:absolute;overflow:hidden;pointer-events:none;z-index:6;left:' + (area.offsetLeft + area.clientLeft) + 'px;top:' + (area.offsetTop + area.clientTop) + 'px;width:' + W + 'px;height:' + H + 'px;';
+    cv.width = Math.round(W * (1 + 2 * pad) * sc); cv.height = Math.round(H * (1 + 2 * pad) * sc);
+    cv.style.cssText = 'position:absolute;left:' + (-pad * W) + 'px;top:' + (-pad * H) + 'px;width:' + (W * (1 + 2 * pad)) + 'px;height:' + (H * (1 + 2 * pad)) + 'px;transform-origin:' + (p.cx0 + pad * W) + 'px ' + (p.cy0 + pad * H) + 'px;will-change:transform;';
+    const g = cv.getContext('2d'); g.scale(sc, sc);
+    for (let i = 0; i < S.els.length; i++) {
+      if (!shown(i)) continue; const el = S.els[i], c = el.firstChild; if (!c || !c.dataset.k) continue;
+      const x = pgLeft(i) - area.scrollLeft + pad * W, y = pgTop(i) - area.scrollTop + pad * H, w = el.offsetWidth, h = el.offsetHeight;
+      if (x > W * (1 + 2 * pad) || x + w < 0 || y > H * (1 + 2 * pad) || y + h < 0) continue;
+      try { g.drawImage(c, x, y, w, h); } catch (_) {}
+    }
+    wrap.appendChild(inner); host0.appendChild(wrap); S.snap = { wrap, inner }; host.style.visibility = 'hidden';
+  }
   function anchor(p) {   /* scroll so that the remembered spot of the page sits at the fingers' centre */
     const el = S.els[p.ai]; if (!el) return;
     area.scrollTop = pgTop(p.ai) + p.fy * el.offsetHeight - p.ly; area.scrollLeft = pgLeft(p.ai) + p.fx * el.offsetWidth - p.lx;
@@ -1591,26 +1609,27 @@ window.PV = function (o) {
       const cX = area.scrollLeft + lx, cY = area.scrollTop + ly; let ai = -1, last = -1;
       for (let i = 0; i < S.els.length; i++) { if (!shown(i)) continue; last = i; if (pgTop(i) + S.els[i].offsetHeight + GAP / 2 > cY) { ai = i; break; } }
       if (ai < 0) ai = last; if (ai < 0) return; const el = S.els[ai];
-      { const rr0 = el.getBoundingClientRect(); S.pzs = { sfx: rr0.width ? (cx - rr0.left) / rr0.width : .5, sfy: rr0.height ? (cy - rr0.top) / rr0.height : 0 }; }
-      document.documentElement.classList.add('ll-pinching'); clearTimeout(S.pf);
-      S.pz = { cx, cy, sfx: S.pzs.sfx, sfy: S.pzs.sfy, z0: S.zoom, z: S.zoom, ai, fx: el.offsetWidth ? (cX - pgLeft(ai)) / el.offsetWidth : .5, fy: el.offsetHeight ? (cY - pgTop(ai)) / el.offsetHeight : 0, kx, ky, r, lx: lx, ly: ly, rt: 0 };
+      const rr0 = el.getBoundingClientRect();
+      S.pz = { cx, cy, sfx: rr0.width ? (cx - rr0.left) / rr0.width : .5, sfy: rr0.height ? (cy - rr0.top) / rr0.height : 0, z0: S.zoom, z: S.zoom, ai, fx: el.offsetWidth ? (cX - pgLeft(ai)) / el.offsetWidth : .5, fy: el.offsetHeight ? (cY - pgTop(ai)) / el.offsetHeight : 0, kx, ky, r, lx, ly, cx0: lx, cy0: ly };
+      snapShow(S.pz);
+      document.documentElement.classList.add('ll-pinching');
     },
     pinchMove(ratio, cx, cy) {
       const p = S.pz; if (!p) return;
-      const want = Math.min(Math.max(p.z0 * Math.pow(ratio, .85), o.minZoom || 1), o.maxZoom || 5);
-      const z = Math.min(Math.max(want, p.z / 1.06), p.z * 1.06);   /* never change by more than a few per cent in one frame, so a fast pinch stays steady */
-      p.lx = (cx - p.r.left) * p.kx - area.clientLeft; p.ly = (cy - p.r.top) * p.ky - area.clientTop;
-      p.cx = cx; p.cy = cy;
-      if (Math.abs(z - p.z) > .0004) { p.z = z; S.zoom = z; layout(); }   /* every page is resized each frame (not just the visible ones), so lifting your fingers never causes one big re-layout that the scroller can't keep up with */
-      anchor(p);
+      p.z = Math.min(Math.max(p.z0 * ratio, o.minZoom || 1), o.maxZoom || 5);
+      p.lx = (cx - p.r.left) * p.kx - area.clientLeft; p.ly = (cy - p.r.top) * p.ky - area.clientTop; p.cx = cx; p.cy = cy;
+      if (S.snap) S.snap.inner.style.transform = 'translate(' + (p.lx - p.cx0) + 'px,' + (p.ly - p.cy0) + 'px) scale(' + (p.z / p.z0) + ')';   /* only a small picture moves while the fingers are down; nothing is re-laid-out or redrawn */
       S.hold = performance.now() + 900;
     },
     pinchEnd() {
       const p = S.pz; if (!p) return; S.pz = null;
-      clearTimeout(S.pf); S.pf = setTimeout(() => document.documentElement.classList.remove('ll-pinching'), 350);
-      layout(); anchor(p); render();
-      requestAnimationFrame(() => { anchor(p); requestAnimationFrame(() => anchor(p)); });   /* some touch browsers update the scroll range a moment late: put the spot back again once it has */
+      if (Math.abs(p.z - p.z0) > .002 || Math.abs(p.lx - p.cx0) + Math.abs(p.ly - p.cy0) > 1) { S.zoom = p.z; layout(); anchor(p); }
+      render(); const sn = S.snap;
+      const done = () => { if (S.snap !== sn || S.pz) return; host.style.visibility = ''; snapHide(); };
+      Promise.race([S.q, new Promise((r) => setTimeout(r, 2500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+      requestAnimationFrame(() => { anchor(p); requestAnimationFrame(() => anchor(p)); });
       S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
+      clearTimeout(S.pf); S.pf = setTimeout(() => document.documentElement.classList.remove('ll-pinching'), 350);
     },
     /* touch pinch: drive the zoom straight from the fingers (no smoothing), keeping the grabbed spot of the page under the fingers' centre */
     pinch(z, g, cx, cy) {
