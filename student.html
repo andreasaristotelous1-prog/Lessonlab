@@ -1685,8 +1685,10 @@ html.ll-flat #ll-glow:not(#z):not(#y) { transition: opacity .6s ease;}
 html.ll-flat.ll-pinching #ll-glow:not(#z):not(#y) { opacity: 0 !important; transition: none !important;}   /* off the instant fingers touch, so the filter never sees the page rescaling; back gently afterwards */
 html.ll-pinching .pv-page:not(#z) { box-shadow: none !important;}
 /* pinching on a tilted screen: the page levels out instantly, then tilts back smoothly afterwards */
-html.ll-flat.ll-untilt body:not(#z):not(#y) { transform: none !important; transition: none !important;}
-html.ll-flat.ll-untilt #ll-glow:not(#z):not(#y) { opacity: 0 !important; transition: none !important;}
+html.ll-fit body:not(#z):not(#y) { transition: none !important;}
+html.ll-flat.ll-untilt body:not(#z):not(#y) { transform: none !important; transition: transform .45s cubic-bezier(.25,.1,.25,1) !important;}
+html.ll-flat:not(.ll-untilt) body:not(#z):not(#y) { transition: transform 1s cubic-bezier(.25,.1,.25,1);}
+html.ll-flat.ll-untilt #ll-glow:not(#z):not(#y) { opacity: 0 !important; transition: opacity .2s ease !important;}
 html.ll-flat.ll-zooming body:not(#z) { transition: none !important;}
 /* mouse / trackpad screens only: on touch tablets this hint can stop finger-scrolling inside the tilted page */
 @media (hover: hover) and (pointer: fine) { html.ll-flat.ll-zooming body:not(#z) { will-change: transform;} html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;} }
@@ -1697,13 +1699,28 @@ html.ll-flat.ll-zooming body:not(#z) { transition: none !important;}
 #cp-bar .cp-lb { width: min(420px, 92vw); padding: 10px 12px; border-radius: 18px; background: rgb(66,38,58); color: rgb(250,226,240); display: flex; flex-direction: column; gap: 4px;}
 #cp-bar .cp-t { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .7;}
 #cp-bar .cp-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: .9rem; padding: 3px 6px; border-radius: 10px;}
-#cp-bar .cp-r.me { background: rgba(255,127,192,0.28);} #cp-bar .cp-r span { font-weight: 800; color: rgb(255,170,214); text-align: center;} #cp-bar .cp-em { display: inline-flex; vertical-align: middle; margin-right: 6px;} #cp-bar .cp-em svg { width: 22px; height: 22px;} #cp-bar .cp-r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-bar .cp-r em { font-style: normal; font-size: .8rem; opacity: .85;}
+#cp-bar .cp-r.me { background: rgba(242,183,5,0.24);} #cp-bar .cp-r span { font-weight: 800; color: rgb(242,183,5); text-align: center;} #cp-bar .cp-em { display: inline-flex; vertical-align: middle; margin-right: 6px;} #cp-bar .cp-em svg { width: 22px; height: 22px;} #cp-bar .cp-r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-bar .cp-r em { font-style: normal; font-size: .8rem; opacity: .85;}
 #cp-bar .cp-nav { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 22px; background: rgb(66,38,58); color: #fff;}
 #cp-bar .cp-pg { font-weight: 700; font-size: .95rem; min-width: 150px; text-align: center;}
 #cp-bar button { border: 0; border-radius: 16px; padding: 12px 20px; font: 700 1rem inherit; font-family: inherit; background: rgba(0,0,0,0.28); color: #fff; cursor: pointer; touch-action: manipulation;}
-#cp-bar button.go { background: rgb(214,76,150);} #cp-bar button:disabled { opacity: .35; cursor: default;}
+#cp-bar button.go { background: rgb(242,183,5); color: rgb(40,28,0);} #cp-bar button:disabled { opacity: .35; cursor: default;}
 html.cp-on #solo-controls { display: none !important;}
 html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
+
+/* tilted screen: the top of the page is drawn larger and pushed outward, so the three top pills are scaled down and moved in to stay inside the screen */
+html.ll-flat #s-me:not(#z):not(#y) { left: calc(50vw - (50vw - 32px) / var(--ll-kt, 1)) !important; transform: scale(calc(1 / var(--ll-kt, 1))); transform-origin: 0 0;}
+html.ll-flat #s-code:not(#z):not(#y) { left: auto !important; right: calc(50vw - (50vw - 32px) / var(--ll-kt, 1)) !important; transform: scale(calc(1 / var(--ll-kt, 1))); transform-origin: 100% 0;}
+html.ll-flat .float-brand:not(#z):not(#y) { transform: translateX(-50%) scale(calc(1 / var(--ll-kt, 1))); transform-origin: 50% 0;}
+
+/* tilted screen: the diagnostic full screen is drawn larger at the top and pushed outward, so keep its content narrower to stay inside the screen */
+html.ll-flat #dg-ov:not(#z):not(#y) { padding-left: max(14px, calc((100vw - (100vw - 80px) / var(--ll-kt, 1)) / 2)) !important; padding-right: max(14px, calc((100vw - (100vw - 80px) / var(--ll-kt, 1)) / 2)) !important; box-sizing: border-box;}
+
+/* tilted screen: the toolbars fade away while the page levels out for zooming, and come back when it tilts again */
+#sr:not(#z):not(#y), .float-brand:not(#z):not(#y), .rail-pop:not(#z):not(#y), .s-pop:not(#z):not(#y) { transition: opacity .4s ease;}
+#s-me:not(#z):not(#y), #s-code:not(#z):not(#y) { transition: opacity .4s ease, scale .25s cubic-bezier(.3,1.5,.5,1);}
+html.ll-zoomtb #sr:not(#z):not(#y), html.ll-zoomtb .float-brand:not(#z):not(#y), html.ll-zoomtb #s-me:not(#z):not(#y), html.ll-zoomtb #s-code:not(#z):not(#y), html.ll-zoomtb .rail-pop:not(#z):not(#y), html.ll-zoomtb .s-pop:not(#z):not(#y) { opacity: 0 !important; pointer-events: none !important; transition: opacity .15s ease !important;}
+
+html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; width: var(--ll-w, 100vw) !important;}
 </style>
 </head>
 <body>
@@ -1963,9 +1980,13 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
     let zWheelAt = 0, zKeyAt = 0;   /* Windows touchpads press and release Ctrl around a pinch: the plain wheel events either side of it must not scroll the booklet */
     window.addEventListener('keydown', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
     window.addEventListener('keyup', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
+    /* tilted screen: level the page out while a trackpad / Ctrl+wheel zoom is going on, tilt it back a moment after it stops */
+    /* toolbars step out of the way while zooming (any screen) and come back a moment after the last zoom movement */
+    { let zt = 0; window.__zoomUi = (hold) => { const r = document.documentElement; r.classList.add('ll-zoomtb'); clearTimeout(zt); if (!hold) zt = setTimeout(() => r.classList.remove('ll-zoomtb'), r.classList.contains('ll-flat') ? 3000 : 1500); }; }
+    { let tb = 0; window.__utReady = 0; window.__untilt = () => { const r = document.documentElement; if (!r.classList.contains('ll-flat')) return true; if (!r.classList.contains('ll-untilt')) { r.classList.add('ll-untilt'); window.__utReady = performance.now() + 260; } clearTimeout(tb); tb = setTimeout(() => r.classList.remove('ll-untilt'), 3000); return performance.now() >= window.__utReady; }; }   /* returns false while the page is still levelling out: zooming waits for that to finish */
     scrollArea.addEventListener('wheel', (e) => {
       if (e.ctrlKey) {   // pinch on a Windows / Chrome touchpad arrives as Ctrl + wheel: one smooth, capped step per event
-        e.preventDefault(); zWheelAt = performance.now();
+        e.preventDefault(); zWheelAt = performance.now(); window.__zoomUi(); if (!window.__untilt()) return;
         const dy = (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY), step = Math.max(-18, Math.min(18, dy));
         setZoom(zNow() * Math.exp(-step * 0.008), e.clientX, e.clientY, true);
       }
@@ -1978,27 +1999,28 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
       let z0 = 1;
       const touchy = () => window.matchMedia('(pointer: coarse)').matches;   /* on a tablet the finger pinch below does the zooming: Safari's gesture events must not drive a second zoom at the same time */
       el.addEventListener('gesturestart', (e) => { e.preventDefault(); if (!touchy()) z0 = zoom; });
-      el.addEventListener('gesturechange', (e) => { e.preventDefault(); if (!touchy()) setZoom(z0 * e.scale, e.clientX, e.clientY); });
+      el.addEventListener('gesturechange', (e) => { e.preventDefault(); if (!touchy()) window.__zoomUi(); if (!touchy() && window.__untilt()) setZoom(z0 * e.scale, e.clientX, e.clientY); });
     })(scrollArea);
     /* pinch to zoom on touch screens (booklet area only).
        On a tilted screen the page is levelled out for the duration of the pinch (so the zoom is the plain, steady one), then it tilts back. */
     (function (el) {
-      let d0 = 0, z0 = 1, back = 0;
+      let d0 = 0, z0 = 1, back = 0, waiting = false;
       const root = document.documentElement;
       const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
       el.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 2 || frozen) return;   /* while paused the booklet is held still, so there is nothing to zoom */
-        clearTimeout(back); d0 = dist(e.touches) || 1; zTgt = null;
-        if (root.classList.contains('ll-flat') && !root.classList.contains('ll-untilt')) { root.classList.add('ll-untilt'); void document.body.offsetWidth; }
-        z0 = zoom;
+        clearTimeout(back); d0 = dist(e.touches) || 1; zTgt = null; window.__zoomUi(true);
+        if (root.classList.contains('ll-flat') && !root.classList.contains('ll-untilt')) { root.classList.add('ll-untilt'); window.__utReady = performance.now() + 260; }
+        z0 = zoom; waiting = performance.now() < window.__utReady;
       }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if (e.touches.length !== 2 || !d0) return;
         e.preventDefault();
+        if (waiting) { if (performance.now() < window.__utReady) return; waiting = false; d0 = dist(e.touches) || 1; z0 = zoom; }   /* the page is still levelling out: start the zoom from where the fingers are when it has finished */
         const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         setZoom(z0 * dist(e.touches) / d0, cx, cy);
       }, { passive: false });
-      const end = (e) => { if (e.touches.length < 2 && d0) { d0 = 0; clearTimeout(back); back = setTimeout(() => root.classList.remove('ll-untilt'), 450); } };
+      const end = (e) => { if (e.touches.length < 2 && d0) { d0 = 0; clearTimeout(back); back = setTimeout(() => root.classList.remove('ll-untilt'), 3000); window.__zoomUi(false); } };
       el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true });
     })(scrollArea);
     /* tilted screen on a touch tablet: finger-scroll the booklet ourselves (the browser's own scrolling can stall inside the tilted, scaled page) */
@@ -2032,6 +2054,14 @@ html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
       const n = Math.min(pdfDoc.numPages, Math.max(1, currentPage + delta));
       if (n !== currentPage) { currentPage = n; pv.goTo(n, true); updatePageUI(n); }
     };
+    window.addEventListener('keydown', (e) => {   /* arrow keys turn the page (when you're free to move around the booklet), like the teacher's */
+      if (!isSoloWork || !pdfDoc || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable]')) return;
+      if (document.documentElement.classList.contains('cp-on')) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); window.studentChangePage(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); window.studentChangePage(-1); }
+      else if (e.key === 'Home') { e.preventDefault(); window.studentChangePage(-1e4); }
+      else if (e.key === 'End') { e.preventDefault(); window.studentChangePage(1e4); }
+    });
 
     let loadSeq = 0, loadTries = 0, lastPdfKey = '';
     function loadBase64PDF(base64Data) {
@@ -3652,8 +3682,11 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
 html body #sec-flat:not(#z) { margin-top: 4px; justify-content: center; align-items: center;}
 html body #sec-flat #flat-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; flex: none !important;}
 html body #sec-flat #flat-btn > svg:not(#z) { margin: 0 !important; flex: none; width: 26px !important; height: 26px !important;}
-html.ll-flat { overflow: hidden; background: rgb(23,23,26);}
-html.ll-flat body { height: 100vh; width: 100vw; margin: 0; overflow: hidden; transform: perspective(1400px) rotateX(calc(var(--ll-tilt, 14deg) * -1)) scale(.86); transform-origin: 50% 100%; transition: transform .5s ease;}
+html.ll-flat { overflow: hidden; background: var(--ll-paper, #fff) !important;}
+html:has(#viewer-container[style*="flex"]), html:has(#viewer-container[style*="flex"]) body:not(#z):not(#y) { background: var(--ll-paper, #fff) !important; background-image: none !important;}
+html.ll-flat body:not(#z):not(#y) { background: var(--ll-paper, #fff) !important; background-image: none !important;}
+html.ll-flat .canvas-scroll-area:not(#z):not(#y), html.ll-flat .s-main:not(#z):not(#y) { background: transparent !important;}
+html.ll-flat body { height: 100vh; width: 100vw; margin: 0; overflow: hidden; transform: perspective(1400px) rotateX(calc(var(--ll-tilt, 26deg) * -1)) scale(var(--ll-s, .86)); transform-origin: 50% 100%; transition: transform .5s ease;}
 body { transition: transform .5s ease;}
 #ll-glow { display: none; position: fixed; left: 0; right: 0; top: 0; height: 78vh; z-index: 2147483000; pointer-events: none; -webkit-backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1); backdrop-filter: brightness(calc(1 - .06 * var(--ll-glow, .7))) contrast(calc(1 + 1.2 * var(--ll-glow, .7))) saturate(1.1); -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 25%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.75) 25%, transparent 100%);}
 html.ll-flat #ll-glow { display: block;}
@@ -4311,13 +4344,27 @@ window.LLFlatIcons = (function () {
   document.body.appendChild(pop);
   const $ = (id) => pop.querySelector(id);
   let autoFlat = false, oriOn = false;
-  const tilt = () => { const v = parseFloat(rd(K_STR)); return v >= 6 && v <= 26 ? v : 14; }, glow = () => { const v = parseFloat(rd('ll_flat_g')); return v >= 0 && v <= 1 ? v : 0.7; };
+  const tilt = () => { const v = parseFloat(rd(K_STR)); return v >= 6 && v <= 26 ? v : 26; }, glow = () => { const v = parseFloat(rd('ll_flat_g')); return v >= 0 && v <= 1 ? v : 0.7; };
   const eff = () => { const m = window.__flatClass || 'off'; if (m === 'on') return true; if (m !== 'choice') return false; if (rd(K_AUTO) === '1') return autoFlat; return rd(K_ON) === 'on'; };
   const onOri = (e) => { if (e.beta == null) return; const f = Math.abs(e.beta) < 30 && Math.abs(e.gamma || 0) < 30; if (f !== autoFlat) { autoFlat = f; window.__flatApply(); } };
   const watch = async (ask) => { if (oriOn) return true; try { if (ask && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return false; } window.addEventListener('deviceorientation', onOri); oriOn = true; return true; } catch (_) { return false; } };
   window.__flatApply = () => {
     const m = window.__flatClass || 'off', on = eff(), can = m === 'choice'; lastOn = on;
     document.documentElement.classList.toggle('ll-flat', on); const R = document.documentElement.style; R.setProperty('--ll-tilt', tilt() + 'deg'); R.setProperty('--ll-glow', glow());
+    { const vh = () => Math.round(Math.min(innerHeight, (window.visualViewport && visualViewport.height) || innerHeight)), vw = () => Math.round(Math.min(innerWidth, (window.visualViewport && visualViewport.width) || innerWidth)); const ktOf = (sc, H) => { const th = tilt() * Math.PI / 180; return sc * 1400 / (1400 - sc * H * Math.sin(th)); };
+      const size = (noFit) => { const r = document.documentElement.style, h = document.documentElement; const H = vh(), W = vw(); r.setProperty('--ll-h', H + 'px'); r.setProperty('--ll-w', W + 'px');
+        let sc = noFit && window.__llS ? window.__llS : .86; const put = () => { r.setProperty('--ll-s', sc.toFixed(3)); r.setProperty('--ll-kt', ktOf(sc, H).toFixed(4)); };
+        put();
+        if (!noFit && h.classList.contains('ll-flat') && !h.classList.contains('ll-untilt')) {
+          /* measure where the tilted page really lands and shrink it until the top pills, rail and page edges are all on the screen */
+          h.classList.add('ll-fit'); const v = window.visualViewport, ox = v ? v.offsetLeft : 0, oy = v ? v.offsetTop : 0, m = 4;
+          const bad = () => { const els = [document.body, ...['#s-me', '#s-code', '.float-brand', '#sr'].map(q => document.querySelector(q))].filter(Boolean); return els.some(e => { const b = e.getBoundingClientRect(); if (!b.width) return false; if (e === document.body) return b.top - oy < 0; return b.top - oy < m || b.left - ox < 0 || b.right - ox > W; }); };
+          for (let i = 0; i < 14 && sc > .5 && bad(); i++) { sc *= .96; put(); }
+          h.classList.remove('ll-fit');
+        }
+        window.__llS = sc;
+      };
+      window.__llSize = size; size(); if (!window.__ktBound) { window.__ktBound = 1; { let had = false; new MutationObserver(() => { const u = document.documentElement.classList.contains('ll-untilt'); if (had && !u) window.__llSize(true); had = u; }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } addEventListener('resize', size); if (window.visualViewport) { visualViewport.addEventListener('resize', size); } addEventListener('orientationchange', () => setTimeout(size, 250)); } }   /* the tilted page is exactly the visible screen's size (on iPad, 100vh is taller than what you can see, which pushed the top pills and the rail off the screen) */   /* how much bigger the top of a tilted screen is drawn: the three top pills are pulled back by this much so they stay on screen */
     fb.innerHTML = I[can && on ? 'choice' : on ? 'on' : 'off']; fb.classList.toggle('open', on); fb.classList.toggle('dis', !can); fb.setAttribute('aria-disabled', can ? 'false' : 'true'); fb.setAttribute('aria-pressed', on ? 'true' : 'false');
     fb.title = can ? 'Flat tablet view: tap for settings' : (on ? 'Your teacher has switched on the flat tablet view' : 'Your teacher hasn’t allowed the flat tablet view'); fb.setAttribute('aria-label', fb.title);
     if (!can) pop.hidden = true;

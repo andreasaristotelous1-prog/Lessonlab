@@ -2443,15 +2443,17 @@ html #diag-modal .dg-head:not(#z) { padding-right: 64px !important;}
 #sec-compete { flex: none; display: flex; justify-content: center; width: 100%; margin-top: 2px;}
 html body #sec-compete #compete-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; color: #fff; cursor: pointer;}
 #sec-compete #compete-btn svg { width: 26px; height: 26px; margin: 0 !important;}
-#sec-compete #compete-btn.open { color: rgb(255,127,192) !important;}
+#sec-compete #compete-btn { color: inherit;}
+html body #sec-compete #compete-btn.open:not(#z) { color: rgb(242,183,5) !important; background: transparent !important; box-shadow: none !important; filter: none !important;}
+html body #sec-compete #compete-btn.open:not(#z) svg { color: rgb(242,183,5) !important; stroke: rgb(242,183,5) !important;}
 #cp-pop.rail-pop { position: fixed !important; z-index: 960; width: 340px; max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; padding: 18px; border-radius: 26px; background: rgb(66,38,58) !important; box-shadow: none !important; color: rgb(250,226,240);}
 #cp-pop[hidden] { display: none !important;}
 #cp-pop .cp-h { display: flex; align-items: center; gap: 10px; margin: 0 0 10px;}
 #cp-pop .cp-h b { font-size: 1.3rem; font-weight: 700;}
 #cp-pop .cp-fill { flex: 1;}
 #cp-pop .cp-stop, #cp-pop .cp-go { border: 0; border-radius: 14px; background: rgba(0,0,0,0.25); color: #fff; font: 700 .9rem inherit; font-family: inherit; padding: 9px 16px; cursor: pointer; transition: background .15s;}
-#cp-pop .cp-go { width: 100%; margin-top: 12px; background: rgb(214,76,150);}
-#cp-pop .cp-stop:hover { background: rgb(158,60,76);} #cp-pop .cp-go:hover { background: rgb(236,92,168);}
+#cp-pop .cp-go { width: 100%; margin-top: 12px; background: rgb(242,183,5); color: rgb(40,28,0);}
+#cp-pop .cp-stop:hover { background: rgb(158,60,76);} #cp-pop .cp-go:hover { background: rgb(255,200,40);}
 #cp-pop .cp-msg { font-size: .92rem; line-height: 1.4; opacity: .85; padding: 4px 0;} #cp-pop .cp-err { color: rgb(255,170,170); opacity: 1;}
 #cp-pop .cp-sub { font-size: .8rem; opacity: .7; margin: 0 0 8px;}
 #cp-pop .cp-list { display: flex; flex-direction: column; gap: 6px;}
@@ -2995,7 +2997,7 @@ window.PV = function (o) {
   area.addEventListener('scroll', () => {
     if (S.raf) return; S.raf = requestAnimationFrame(() => {
       S.raf = 0; if (!S.doc) return; render();
-      if (!S.lock) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
+      if (!S.lock && performance.now() >= (S.hold || 0)) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
     });
   }, { passive: true });
   new ResizeObserver(() => {
@@ -3021,6 +3023,7 @@ window.PV = function (o) {
       const r = area.getBoundingClientRect(), ax = (cx == null ? r.left + r.width / 2 : cx) - r.left, ay = (cy == null ? r.top + r.height / 2 : cy) - r.top;
       // pin the exact spot of the page that is under the pointer / fingers, and put it back under them after resizing.
       const g = grab(ax, ay);
+      S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);   /* zooming must never turn the page: the page number is only re-read once the zoom has settled */
       S.zoom = z; layout(!!live); put(g); S.pin = g;
       clearTimeout(S.zt); S.zt = setTimeout(() => { const g2 = S.pin ? grab(S.pin.ax, S.pin.ay) : null; layout(); if (g2) put(g2); render(); }, 160);
     },
@@ -4348,12 +4351,14 @@ window.PV = function (o) {
     window.zoomBy = (factor) => setZoom(zNow() * factor, null, null, true);
     window.resetZoom = () => { setZoom(1, null, null, true); canvasContainer.scrollLeft = 0; };
 
+    /* toolbars step out of the way while zooming and come back a moment after the last zoom movement */
+    { let zt = 0; window.__zoomUi = (hold) => { const r = document.documentElement; r.classList.add('ll-zoomtb'); clearTimeout(zt); if (!hold) zt = setTimeout(() => r.classList.remove('ll-zoomtb'), 1500); }; }
     let zWheelAt = 0, zKeyAt = 0;   /* Windows touchpads press and release Ctrl around a pinch: the plain wheel events either side of it must not scroll the booklet */
     window.addEventListener('keydown', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
     window.addEventListener('keyup', (e) => { if (e.key === 'Control') zKeyAt = performance.now(); }, true);
     canvasContainer.addEventListener('wheel', (e) => {
       if (e.ctrlKey) {   // pinch on a Windows / Chrome touchpad arrives as Ctrl + wheel: one smooth, capped step per event
-        e.preventDefault(); zWheelAt = performance.now();
+        e.preventDefault(); zWheelAt = performance.now(); window.__zoomUi();
         const dy = (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY), step = Math.max(-18, Math.min(18, dy));
         setZoom(zNow() * Math.exp(-step * 0.008), e.clientX, e.clientY, true);
       } else if (performance.now() - zWheelAt < 750 || performance.now() - zKeyAt < 750) {
@@ -4367,20 +4372,20 @@ window.PV = function (o) {
     (function (el) {
       let z0 = 1;
       el.addEventListener('gesturestart', (e) => { e.preventDefault(); z0 = zoom; });
-      el.addEventListener('gesturechange', (e) => { e.preventDefault(); setZoom(z0 * e.scale, e.clientX, e.clientY); });
+      el.addEventListener('gesturechange', (e) => { e.preventDefault(); window.__zoomUi(); setZoom(z0 * e.scale, e.clientX, e.clientY); });
     })(canvasContainer);
     /* pinch to zoom on touch screens (booklet area only) */
     (function (el) {
       let d0 = 0, z0 = 1;
       const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-      el.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = zoom; } }, { passive: true });
+      el.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = zoom; window.__zoomUi(true); } }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if (e.touches.length !== 2 || !d0) return;
         e.preventDefault();
         const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         setZoom(z0 * dist(e.touches) / d0, cx, cy);
       }, { passive: false });
-      el.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+      el.addEventListener('touchend', (e) => { if (e.touches.length < 2) { if (d0) window.__zoomUi(false); d0 = 0; } }, { passive: true });
     })(canvasContainer);
     /* share the teacher's zoom and scroll position so students land on the same spot when a pause ends */
     function pushView() {
@@ -8383,6 +8388,10 @@ html[data-ll="dark"] #modal, html[data-ll="dark"] #co-modal { background: rgb(46
    (the page is shown through the dark-mode inversion, so near-white here is near-black on screen) */
 html { background: rgb(23,23,26) !important;}
 body { background: none !important; padding: 0 !important;}
+html.ll-paper { background: var(--ll-paper, #fff) !important;}
+html.ll-paper body:not(#z):not(#y), html.ll-paper .canvas-scroll-area:not(#z):not(#y) { background: transparent !important;}
+.workspace > .tabs, .s-rail, .float-brand, .s-pop, .rail-pop { transition: opacity .4s ease;}
+html.ll-zoomtb .workspace > .tabs:not(#z):not(#y), html.ll-zoomtb .s-rail:not(#z):not(#y), html.ll-zoomtb .float-brand:not(#z):not(#y), html.ll-zoomtb .s-pop:not(#z):not(#y), html.ll-zoomtb .rail-pop:not(#z):not(#y) { opacity: 0 !important; pointer-events: none !important; transition: opacity .15s ease !important;}
 *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important;}
 .workspace > .tabs, .float-brand, .sec-badge {
   background: rgb(20,20,20) !important; background-image: none !important; border: 0 !important;
@@ -9974,6 +9983,31 @@ window.LLDSSize = function (pop) {
   addEventListener('focus', grab); addEventListener('pageshow', grab);
   setInterval(grab, 20000); grab();
 })();
+</script>
+<script>
+/* pop-outs never run off the screen edge: after any pop-out opens, moves or resizes, nudge it back inside (works on tilted screens too) */
+(function () {
+  var SEL = '.rail-pop, .s-pop, [id$="-pop"], [id$="-pop2"], [id$="pop"]', M = 8, q = 0;
+  function fix(p) {
+    try {
+      if (p.hidden || !p.offsetWidth || getComputedStyle(p).position !== 'fixed') return;
+      var r = p.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight; if (!r.width || !r.height) return;
+      var kx = p.offsetWidth / r.width, ky = p.offsetHeight / r.height, cs = getComputedStyle(p);
+      if (r.height > H - 2 * M) { p.style.maxHeight = Math.floor((H - 2 * M) * ky) + 'px'; p.style.overflowY = 'auto'; r = p.getBoundingClientRect(); }
+      var dx = r.right > W - M ? (W - M) - r.right : (r.left < M ? M - r.left : 0), dy = r.bottom > H - M ? (H - M) - r.bottom : (r.top < M ? M - r.top : 0);
+      if (Math.abs(dx) > .5 && cs.left !== 'auto') p.style.left = (parseFloat(cs.left) + dx * kx) + 'px';
+      if (Math.abs(dy) > .5 && cs.top !== 'auto') p.style.top = (parseFloat(cs.top) + dy * ky) + 'px';
+    } catch (_) {}
+  }
+  function all() { q = 0; document.querySelectorAll(SEL).forEach(fix); }
+  function soon() { if (!q) q = requestAnimationFrame(all); }
+  new MutationObserver(soon).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'], childList: true });
+  window.addEventListener('resize', soon); window.addEventListener('orientationchange', soon);
+})();
+</script>
+<script>
+/* white backdrop (the booklet's paper colour) while the booklet is on screen */
+(function () { const h = document.documentElement; const chk = () => { const c = document.getElementById('canvas-container'); h.classList.toggle('ll-paper', !!(c && c.offsetParent !== null && c.offsetWidth > 50)); }; setInterval(chk, 400); chk(); })();
 </script>
 </body>
 </html>
