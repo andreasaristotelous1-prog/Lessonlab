@@ -1533,7 +1533,7 @@ window.PV = function (o) {
   }
   area.addEventListener('scroll', () => {
     if (S.raf) return; S.raf = requestAnimationFrame(() => {
-      S.raf = 0; if (!S.doc) return; render();
+      S.raf = 0; if (!S.doc) return; if (!S.pz) render();   /* no page drawing while fingers are pinching: the scroll nudges would trigger a redraw every frame */
       if (!S.lock && performance.now() >= (S.hold || 0)) { const c = pageAtLine(); if (c !== S.cur) { S.cur = c; o.onPage && o.onPage(c, 'scroll'); } }
     });
   }, { passive: true });
@@ -1593,7 +1593,6 @@ window.PV = function (o) {
       if (ai < 0) ai = last; if (ai < 0) return; const el = S.els[ai];
       { const rr0 = el.getBoundingClientRect(); S.pzs = { sfx: rr0.width ? (cx - rr0.left) / rr0.width : .5, sfy: rr0.height ? (cy - rr0.top) / rr0.height : 0 }; }
       S.pz = { cx, cy, sfx: S.pzs.sfx, sfy: S.pzs.sfy, z0: S.zoom, z: S.zoom, ai, fx: el.offsetWidth ? (cX - pgLeft(ai)) / el.offsetWidth : .5, fy: el.offsetHeight ? (cY - pgTop(ai)) / el.offsetHeight : 0, kx, ky, r, lx: lx, ly: ly, rt: 0 };
-      { const H = document.documentElement; if (H.classList.contains('ll-flat')) H.classList.add('ll-zooming'); }
     },
     pinchMove(ratio, cx, cy) {
       const p = S.pz; if (!p) return;
@@ -1604,13 +1603,11 @@ window.PV = function (o) {
       if (Math.abs(z - p.z) > .0004) { p.z = z; S.zoom = z; layout(true); }
       anchor(p);
       S.hold = performance.now() + 900;
-      const now = performance.now(); if (now - p.rt > 300) { p.rt = now; render(); }   /* keep drawing the pages coming into view, so nothing shows black */
     },
     pinchEnd() {
       const p = S.pz; if (!p) return; S.pz = null;
       layout(); anchor(p); render();
       S.hold = performance.now() + 700; clearTimeout(S.hh); S.hh = setTimeout(() => area.dispatchEvent(new Event('scroll')), 720);
-      setTimeout(() => document.documentElement.classList.remove('ll-zooming'), 300);
     },
     /* touch pinch: drive the zoom straight from the fingers (no smoothing), keeping the grabbed spot of the page under the fingers' centre */
     pinch(z, g, cx, cy) {
