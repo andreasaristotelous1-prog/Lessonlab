@@ -1291,12 +1291,11 @@ window.LB = (function () {
   function blurBox(ctx, clean, b, W, H, t) {
     t = t || 0;
     const x = Math.floor(b.x * W), y = Math.floor(b.y * H), w = Math.ceil(b.w * W), h = Math.ceil(b.h * H);
-    const sc = 1 - .18 * t, cw = w * sc, ch = h * sc, cx = x + (w - cw) / 2, cy = y + (h - ch) / 2, r = Math.min(ch * .32, 10);
+    const sc = 1 - .18 * t, cw = w * sc, ch = h * sc, cx = x + (w - cw) / 2, cy = y + (h - ch) / 2, r = Math.min(9, ch * .42);
     ctx.save(); ctx.globalAlpha = 1 - t;
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, cy, cw, ch, r) : ctx.rect(cx, cy, cw, ch);
-    const g = ctx.createLinearGradient(0, cy, 0, cy + ch); g.addColorStop(0, '#fcd3d8'); g.addColorStop(1, '#f6b4be');
-    ctx.fillStyle = g; ctx.shadowColor = 'rgba(214,90,110,.35)'; ctx.shadowBlur = Math.min(8, Math.max(3, ch * .25)) * (1 - t); ctx.shadowOffsetY = 1; ctx.fill();
-    ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(1, ch * .05); ctx.strokeStyle = 'rgba(224,106,124,.85)'; ctx.stroke();
+    ctx.fillStyle = 'rgb(252,226,235)'; ctx.fill();   /* the same pink box the cards use */
+    ctx.lineWidth = Math.max(1.5, ch * .06); ctx.strokeStyle = 'rgb(238,130,160)'; ctx.stroke();
     ctx.restore();
   }
 
@@ -1694,17 +1693,75 @@ html.ll-flat.ll-zooming body:not(#z) { transition: none !important;}
 @media (hover: hover) and (pointer: fine) { html.ll-flat.ll-zooming body:not(#z) { will-change: transform;} html.ll-flat .canvas-scroll-area { will-change: scroll-position; overscroll-behavior: contain;} }
 
 /* ===== Compete mode ===== */
-#cp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); pointer-events: none;}
+#cp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px calc(34px + env(safe-area-inset-bottom)); pointer-events: none;}
 #cp-bar > * { pointer-events: auto;}
 #cp-bar .cp-lb { width: min(420px, 92vw); padding: 10px 12px; border-radius: 18px; background: rgb(66,38,58); color: rgb(250,226,240); display: flex; flex-direction: column; gap: 4px;}
 #cp-bar .cp-t { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .7;}
-#cp-bar .cp-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: .9rem; padding: 3px 6px; border-radius: 10px;}
+#cp-bar .cp-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; font-size: .82rem; padding: 3px 4px; border-radius: 10px;}
 #cp-bar .cp-r.me { background: rgba(242,183,5,0.24);} #cp-bar .cp-r span { font-weight: 800; color: rgb(242,183,5); text-align: center;} #cp-bar .cp-em { display: inline-flex; vertical-align: middle; margin-right: 6px;} #cp-bar .cp-em svg { width: 22px; height: 22px;} #cp-bar .cp-r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-bar .cp-r em { font-style: normal; font-size: .8rem; opacity: .85;}
-#cp-bar .cp-nav { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 22px; background: rgb(66,38,58); color: #fff;}
+#cp-bar .cp-nav { display: flex; align-items: center; gap: 22px; padding: 8px 10px; border-radius: 22px; background: rgb(66,38,58); color: #fff;}
 #cp-bar .cp-pg { font-weight: 700; font-size: .95rem; min-width: 150px; text-align: center;}
 #cp-bar button { border: 0; border-radius: 16px; padding: 12px 20px; font: 700 1rem inherit; font-family: inherit; background: rgba(0,0,0,0.28); color: #fff; cursor: pointer; touch-action: manipulation;}
 #cp-bar button.go { background: rgb(242,183,5); color: rgb(40,28,0);} #cp-bar button:disabled { opacity: .35; cursor: default;}
 html.cp-on #solo-controls { display: none !important;}
+html.cp-text .canvas-scroll-area:not(#z) { visibility: hidden !important;}
+#cp-card { position: fixed; left: 0; right: 0; top: 84px; bottom: var(--cpb, 22px); z-index: 850; display: flex; align-items: center; justify-content: center; padding: 0 16px; box-sizing: border-box; pointer-events: none; color: #14142b;}
+#cp-card .cpc { pointer-events: auto; width: min(780px, 100%); height: min(100%, 640px); max-height: 100%; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; background: #fffbf1; border-radius: 30px; padding: 26px 32px 22px; box-shadow: 0 0 0 1.5px rgba(20,20,60,.08), 0 22px 60px rgba(40,30,90,.2);}
+@keyframes cpcIn { from { opacity: 0; transform: translateY(10px) scale(.985);} to { opacity: 1; transform: none;}}
+#cp-card .cpc-n { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgb(242,183,5); color: rgb(40,28,0); font: 800 .78rem/1.2 inherit; font-family: inherit; letter-spacing: .04em;}
+#cp-card h2 { margin: 14px 0 12px; font-family: inherit; font-size: clamp(1.35rem, 3.2vw, 1.9rem); line-height: 1.2; font-weight: 800; color: rgb(10,45,190);}
+#cp-card .cpc-w { display: flex; gap: 12px; align-items: baseline; padding: 11px 14px; margin: 0 0 16px; border-radius: 14px; background: rgb(245,240,228); font-size: 1.02rem; line-height: 1.45;} #cp-card .cpc-w b { flex: none; font-weight: 800;}
+#cp-card .cpc-q { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px;}
+#cp-card .cpc-t { display: flex; gap: 12px; font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.5;} #cp-card .cpc-t b { flex: none; min-width: 2.2em; font-weight: 800;}
+#cp-card .cpc-a { display: block; height: 36px; margin: 8px 0 0 calc(2.2em + 12px); max-width: 420px; border-radius: 10px; background: rgba(255,127,170,.18); border: 1.5px solid rgba(235,110,150,.55);}
+#cp-card .cp-red { display: inline-block; box-sizing: border-box; border-radius: 9px; padding: 0 8px; min-width: 56px; background: rgb(252,226,235); border: 1.5px solid rgb(238,130,160); color: transparent; cursor: pointer; user-select: none; -webkit-user-select: none; transition: background .2s, color .2s;}
+#cp-card .cp-red.on { background: rgb(255,244,248); color: rgb(190,30,60); font-weight: 700;}
+#cp-card .cpc-prog { margin: 14px 0 4px;} #cp-card .cpc-pl { display: flex; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: rgb(110,115,140);} #cp-card .cpc-pl span { text-align: center; min-width: 0; overflow: hidden; white-space: nowrap; padding-bottom: 5px;}
+#cp-card .cpc-pb { position: relative; height: 14px; border-radius: 8px; background: rgb(236,230,214); overflow: hidden;} #cp-card .cpc-pb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px 0 0 8px; background: linear-gradient(90deg, rgb(242,183,5), rgb(255,205,60)); transition: width .6s cubic-bezier(.3,.8,.3,1);} #cp-card .cpc-pb u { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(20,20,60,.18);}
+#cp-card .cpc-next { margin: 14px 0 0; padding: 16px 28px; border-radius: 22px; background: rgb(255,246,214); border: 2px solid rgb(242,183,5); display: flex; flex-direction: column; gap: 4px; align-items: center;} #cp-card .cpc-next b { font-size: .82rem; letter-spacing: .1em; text-transform: uppercase; color: rgb(150,100,0);} #cp-card .cpc-next span { font-size: clamp(1.3rem, 3.6vw, 1.9rem); font-weight: 800; color: rgb(10,45,190);} #cp-card .cpc-next i { font-style: normal; font-size: .9rem; opacity: .65;}
+#pw-les { position: fixed; z-index: 960; width: 230px; box-sizing: border-box; padding: 14px; border-radius: 22px; display: flex; flex-direction: column; align-items: center;}
+#pw-les .pw-box { position: relative; width: 190px; height: 200px;}
+#pw-les .pw-band { position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 12px; background: rgba(235,235,235,0.16); pointer-events: none;}
+#pw-les .pw-scroll { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; padding: 80px 0; box-sizing: border-box; scrollbar-width: none; -webkit-overflow-scrolling: touch;}
+#pw-les .pw-scroll::-webkit-scrollbar { display: none;}
+#pw-les .pw-row { height: 40px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; font: 700 20px "LL Quicksand", system-ui, sans-serif; color: rgb(235,235,235); opacity: .4; cursor: pointer; transition: opacity .15s;}
+#pw-les .pw-row.on { opacity: 1;}
+#pw-les, #pw-les * { font-family: "LL Quicksand", system-ui, sans-serif !important;}
+#cp-les { position: fixed; z-index: 2147483200; width: min(360px, 92vw); max-height: 60vh; overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 22px; background: rgb(66,38,58); color: rgb(250,226,240); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 14px 40px rgba(0,0,0,.35);}
+#cp-les .cl-t { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .65; padding: 2px 6px;}
+#cp-les button { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; border: 0; border-radius: 14px; padding: 10px 12px; background: rgba(0,0,0,.25); color: inherit; font-family: inherit; text-align: left; cursor: pointer;} #cp-les button b { font-size: .95rem; white-space: nowrap;} #cp-les button span { font-size: .85rem; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-les button i { font-style: normal; font-weight: 800; color: rgb(242,183,5);}
+#cp-les button.cur { background: rgba(242,183,5,.2); box-shadow: inset 0 0 0 2px rgb(242,183,5);}
+#cp-card .cpc-body { flex: 1; min-height: 0; overflow: auto;}
+#cp-card .cpc-nav { flex: none; display: flex; align-items: center; gap: 16px; margin-top: 12px; padding-top: 16px; border-top: 1.5px solid rgba(70,55,20,.1);}
+#cp-card .cpc-nav button { border: 0; border-radius: 16px; padding: 15px 28px; font-weight: 700; font-size: 1.1rem; line-height: 1; font-family: inherit; cursor: pointer; touch-action: manipulation;}
+#cp-card .cpn-b { background: rgb(240,234,218); color: rgb(60,50,30);} #cp-card .cpn-n { margin-left: auto; min-width: 210px; background: rgb(242,183,5); color: rgb(40,28,0);} #cp-card .cpc-nav button:disabled { opacity: .35; cursor: default;}
+html.cp-on #cp-card { padding-left: clamp(16px, calc(1016px - 100vw), 112px);}
+#cp-lbp .cp-t { display: flex; align-items: center; justify-content: space-between;} #cp-lbp .cp-mn { border: 0; background: rgba(255,255,255,.14); color: inherit; width: 24px; height: 24px; border-radius: 8px; font: 800 1rem/1 inherit; cursor: pointer; padding: 0; touch-action: manipulation;} #cp-lbp.min .cp-lb { padding: 8px 12px; cursor: pointer; flex-direction: row; align-items: center; gap: 8px;} #cp-lbp.min .cp-r { display: none;} #cp-lbp .cp-chip { display: none; font-weight: 800; font-size: .9rem;} #cp-lbp.min .cp-chip { display: inline;} #cp-lbp.min .cp-t, #cp-lbp.min .cp-mn { display: none;}
+#cp-lbp { position: fixed; right: 16px; top: 76px; width: 176px; z-index: 860;} #cp-lbp .cp-lb { padding: 10px 10px; border-radius: 20px; background: rgb(66,38,58); color: rgb(250,226,240); display: flex; flex-direction: column; gap: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.2);}
+#cp-lbp .cp-t { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .7;} #cp-lbp .cp-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: .9rem; padding: 3px 6px; border-radius: 10px;}
+#cp-lbp .cp-r.me { background: rgba(242,183,5,0.24);} #cp-lbp .cp-r span { font-weight: 800; color: rgb(242,183,5); text-align: center;} #cp-lbp .cp-em { display: inline-flex; vertical-align: middle; margin-right: 6px;} #cp-lbp .cp-em svg { width: 18px; height: 18px;} #cp-lbp .cp-r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;} #cp-lbp .cp-r em { font-style: normal; font-size: .72rem; opacity: .85;}
+html #cp-lbp .cp-lb:not(#z) { position: relative; isolation: isolate; overflow: hidden; background: rgb(20,20,20); border-radius: 28px; padding: 14px 16px; box-shadow: inset 0 0 0 1px rgba(235,235,235,0.1), 0 6px 20px rgba(20,20,20,0.3); color: rgb(235,235,235);}
+html #cp-lbp.min .cp-lb:not(#z) { padding: 10px 16px;}
+html body > #cp-lbp:not(#z), html #cp-lbp:not(#z) { border-radius: 28px;}
+#cp-lbp .cp-mn { transition: transform .15s ease, background-color .15s ease;} #cp-lbp .cp-mn:hover { transform: scale(1.3); background: rgba(255,255,255,.26);}
+html #cp-lbp.min .cp-lb:not(#z) { transition: transform .15s ease; transform-origin: right top; cursor: pointer;} html #cp-lbp.min:hover .cp-lb:not(#z) { transform: scale(1.18);}
+#cp-lbp .cp-chip { font-weight: 800; font-size: 1rem; letter-spacing: .02em;}
+canvas.wv-lb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; border-radius: inherit;}
+#cp-card .cpc-s { display: inline-block; margin-left: 8px; padding: 4px 12px; border-radius: 999px; background: rgb(10,45,190); color: #fff; font-weight: 800; font-size: .78rem; letter-spacing: .04em;}
+#cp-card .cpc-ul { margin: 0 0 14px; padding-left: 1.3em; font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.5;}
+#cp-card .cpc-ul li { margin: 0 0 10px;}
+#cp-card .cpc-dg { margin: 6px 0 4px; text-align: center;}
+#cp-card .cpc-dg img { max-width: 100%; max-height: 34vh; object-fit: contain; border-radius: 12px; background: #fff;}
+#cp-card .cpc-dg figcaption { font-size: .8rem; opacity: .65; margin-top: 4px;}
+#cp-card .cpc-dg figcaption:empty { display: none;}
+#cp-card .cpc-p { font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.5; margin: 0 0 10px;}
+#cp-card .cpc-h2 { font-size: clamp(1rem, 2.2vw, 1.2rem); line-height: 1.5; margin: -6px 0 12px; opacity: .85;}
+#cp-card .cpc-les { margin: 18px 0 0; font-weight: 800; font-size: 1rem; letter-spacing: .08em; text-transform: uppercase; color: rgb(190,130,0);}
+#cp-card .cpc-title h2.cpc-big { margin: 4px 0 18px; font-size: clamp(1.8rem, 5vw, 2.7rem);}
+#cp-card .cpc-lq { padding: 14px 18px; border-radius: 18px; background: rgb(255,246,214); border: 1.5px solid rgb(242,183,5); margin: 0 0 16px; display: flex; flex-direction: column; gap: 4px;} #cp-card .cpc-lq b { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: rgb(150,100,0);} #cp-card .cpc-lq span { font-size: clamp(1.1rem, 2.6vw, 1.4rem); font-weight: 700; line-height: 1.35;}
+#cp-card .cpc-kw b { display: block; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: rgb(10,45,190); margin: 0 0 8px;} #cp-card .cpc-kw div { display: flex; flex-wrap: wrap; gap: 8px;} #cp-card .cpc-kw span { padding: 6px 14px; border-radius: 999px; background: rgb(232,238,255); color: rgb(10,45,190); font-weight: 700; font-size: 1.05rem;}
+#cp-card .cpc-part { text-align: left;} #cp-card .cpc-part > .cpc-body { display: flex; flex-direction: column; align-items: flex-start;} #cp-card .cpc-part .cpc-prog, #cp-card .cpc-part .cpc-mid { align-self: stretch;} #cp-card .cpc-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px 0 20px;} #cp-card .cpc-tick { width: 76px; height: 76px; margin: 0 auto 14px; border-radius: 50%; background: rgb(242,183,5); color: rgb(40,28,0); display: flex; align-items: center; justify-content: center;} #cp-card .cpc-part h2 { margin: 0 0 6px; font-size: clamp(1.8rem, 5vw, 2.6rem); color: rgb(190,130,0);} #cp-card .cpc-part p { margin: 0; font-size: 1.2rem; font-weight: 700;}
+#cp-card .cpc-done { text-align: center;} #cp-card .cpc-done > .cpc-body { display: flex; flex-direction: column; justify-content: center; align-items: center;} #cp-card .cpc-done h2 { color: rgb(190,130,0);} #cp-card .cpc-done p { font-size: 1.2rem; margin: 0;}
 html.cp-on .canvas-scroll-area { padding-bottom: 300px !important;}
 
 /* tilted screen: the top of the page is drawn larger and pushed outward, so the three top pills are scaled down and moved in to stay inside the screen */
@@ -1840,7 +1897,7 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
     let isSoloWork = false;
     let soloKnown = false, joinedOk = false;
     function pauseSync() {
-      const paused = joinedOk && soloKnown && !isSoloWork;
+      const paused = joinedOk && soloKnown && !isSoloWork && !window.__libViewing;
       const o = document.getElementById('pause-ov'); if (o) o.classList.toggle('on', paused);
       document.documentElement.classList.toggle('is-paused', paused);   // iPad Safari ignores backdrop blur here, so the page itself is blurred too
       const sa = document.querySelector('.canvas-scroll-area'); if (sa) { sa.inert = paused; }
@@ -2046,7 +2103,7 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
       };
       el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', () => { on = false; }, { passive: true });
     })(scrollArea);
-    LB.attach(scrollArea, () => (window.__cpOn && window.__cpOn()) || (isSoloWork && labReveal));   // red text can only be revealed in Solo mode
+    LB.attach(scrollArea, () => (window.__cpOn && window.__cpOn()) || (isSoloWork && labReveal) || !!window.__libViewing);   // red text can only be revealed in Solo mode
     scrollArea.addEventListener('dblclick', (e) => { if (zoom > 1.05) window.resetZoom(); else setZoom(2.2, e.clientX, e.clientY, true); });
 
     window.studentChangePage = function (delta) {
@@ -2545,11 +2602,11 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
 
         try { onValue(ref(db, `${base}/library`), (sn) => { window.__libCat = sn.val() || null; window.dispatchEvent(new Event('ll-lib')); }, () => { window.__libCat = null; }); } catch (_) {}
         window.__libOpen = async (id, name) => {
-          const b64 = await window.LLLib.getB64(id); if (!b64) return; window.__libViewing = id; window.LLLib.touch(id).catch(() => {});
-          const nb = document.getElementById('old-bar'); nb.querySelector('span').textContent = 'Old booklet: ' + (name || 'Booklet'); nb.hidden = false; loadBase64PDF(b64); window.dispatchEvent(new Event('ll-lib'));
+          const b64 = await window.LLLib.getB64(id); if (!b64) return; window.__libCardsLeave && window.__libCardsLeave(); const prevDoc = pdfDoc; window.__libViewing = id; window.LLLib.touch(id).catch(() => {});
+          const nb = document.getElementById('old-bar'); nb.querySelector('span').textContent = 'Old booklet: ' + (name || 'Booklet'); nb.hidden = false; loadBase64PDF(b64); window.dispatchEvent(new Event('ll-lib')); window.pauseSync && window.pauseSync(); window.__libCardsEnter && window.__libCardsEnter(id, prevDoc);
         };
         window.__libBack = () => {
-          if (!window.__libViewing) return; window.__libViewing = ''; const nb = document.getElementById('old-bar'); if (nb) nb.hidden = true; window.dispatchEvent(new Event('ll-lib'));
+          if (!window.__libViewing) return; window.__libViewing = ''; window.__libCardsLeave && window.__libCardsLeave(); const nb = document.getElementById('old-bar'); if (nb) nb.hidden = true; window.dispatchEvent(new Event('ll-lib')); window.pauseSync && window.pauseSync();
           if (window.__classB64) loadBase64PDF(window.__classB64); else get(pdfRef).then((sn) => { const v = sn.val(); if (v) loadBase64PDF(v); }).catch(() => {});
         };
         // Listen for Streamed PDF from Teacher
@@ -2591,30 +2648,115 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
 
         /* ---- Compete mode: one small card at a time, a Next button, and a live leaderboard ---- */
         {
-          let st = null, idx = 0, mine = 0, board = [], bar = null;
+          let lbOpen = false; let real = null; let st = null, idx = 0, mine = 0, board = [], bar = null, score = 0, seen = new Set();
+          const lk = (p) => 'cp' + p + '_' + (st && st.t0) + '_' + safeId, sv = (p, v) => { try { localStorage.setItem(lk(p), v); } catch (_) {} };
+          const isTxt = () => !!(st && st.cards && st.cards[0] && !Array.isArray(st.cards[0]));
+          let totCache = [0, 0];
+          const totalAns = () => { if (!st) return 0; if (totCache[0] !== st.t0) totCache = [st.t0, (JSON.stringify(st.cards).match(/\u2039/g) || []).length]; return totCache[1]; };
           const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
           const em = (e) => { try { if (e && e[0] === '~' && window.LLE && window.LLE.svg) return window.LLE.svg(e, 22); } catch (_) {} return esc(e); };
-          const on = () => !!(st && st.on && Array.isArray(st.cards) && st.cards.length);
+          const on = () => { if (!(st && st.on && Array.isArray(st.cards) && st.cards.length)) return false; if (st.mode !== 'choice') return true; try { return localStorage.getItem(lk('c')) === '1'; } catch (_) { return false; } };
           window.__cpOn = on;
           const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+          const lab = () => { const c = st.cards[idx]; if (c && !Array.isArray(c)) { if (c.k === 'part') return 'Part ' + c.n + ' of ' + c.pt + ' complete'; if (c.k === 'end') return 'Lesson ' + c.l + ' complete'; if (c.l) return 'Lesson ' + c.l; } return 'Card ' + (idx + 1) + ' of ' + st.cards.length; };
+          const goPrev = () => { if (idx > 0) { idx--; show(); } };
+          const goNext = () => {
+            const N = st.cards.length; if (idx >= N) return; idx++;
+            if (isTxt()) { if (idx > mine) { mine = idx; sv('m', mine); } show(); return; }
+            if (idx === mine + 1) { mine = idx; if (!st.lib) update(studentRef, { card: mine, cardAt: Date.now(), cardId: st.t0 }).catch(() => {}); }
+            show();
+          };
+          /* left / right arrow keys move through the cards, like the teacher's page */
+          window.__cpNav = (d) => { if (!on() || !st || !isTxt()) return false; if (d > 0) { if (idx < st.cards.length) goNext(); } else goPrev(); return true; };
+          if (!window.__cpArrows) { window.__cpArrows = true; window.addEventListener('keydown', (e) => {
+            if ((e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+            if (document.getElementById('cp-les') || document.querySelector('.rail-pop:not([hidden]), .s-pop:not([hidden])')) return;
+            if (window.__cpNav && window.__cpNav(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault();
+          }); }
+          const nextLabel = () => { const N = st.cards.length, c = st.cards[idx]; return c && !Array.isArray(c) && c.k === 'end' && c.nx ? 'Start Lesson ' + c.nx : idx >= N - 1 ? 'Finish' : 'Next card'; };
+          function lbHtml(N) {
+            const T = isTxt() ? totalAns() : 0, rank = board.findIndex((b) => b.i === safeId) + 1, top = board.slice(0, 5);
+            const lab2 = (c) => T ? (c >= T && T ? 'Done' : String(c)) : (c >= N ? 'Done' : 'Card ' + (c + 1)), me = T ? score : mine;
+            return '<div class="cp-lb"><div class="cp-t">Leaderboard</div>' + (top.length ? top.map((b, k) => '<div class="cp-r' + (b.i === safeId ? ' me' : '') + '"><span>' + (k + 1) + '</span><b>' + '<span class="cp-em">' + em(b.e) + '</span>' + esc(b.n) + '</b><em>' + lab2(b.c) + '</em></div>').join('') : '<div class="cp-r"><b>' + (T ? 'Reveal an answer to get on the board' : 'Be the first to finish a card') + '</b></div>') + (rank > 5 ? '<div class="cp-r me"><span>' + rank + '</span><b>You</b><em>' + lab2(me) + '</em></div>' : '') + '</div>';
+          }
           function paintBar() {
-            if (!on()) { if (bar) { bar.remove(); bar = null; } document.documentElement.classList.remove('cp-on'); return; }
-            document.documentElement.classList.add('cp-on');
+            const d = document.documentElement;
+            if (!on()) { if (bar) { bar.remove(); bar = null; } d.classList.remove('cp-on', 'cp-text', 'cp-lb-on'); const oc = document.getElementById('cp-card'); if (oc) oc.remove(); const ol = document.getElementById('cp-lbp'); if (ol) ol.remove(); return; }
+            d.classList.add('cp-on');
+            const N = st.cards.length, txt = !Array.isArray(st.cards[0]);
+            if (txt) {
+              /* text cards carry their own Back / Next; the leaderboard sits at the right, under the class code */
+              if (bar) { bar.remove(); bar = null; }
+              let lp = document.getElementById('cp-lbp');
+              if (st.lb) {
+                if (!lp) { lp = document.createElement('div'); lp.id = 'cp-lbp'; document.body.appendChild(lp); }
+                lp.innerHTML = lbHtml(N).replace('<div class="cp-t">Leaderboard</div>', '<div class="cp-t">Leaderboard<button class="cp-mn" type="button" aria-label="Minimise leaderboard">–</button></div><span class="cp-chip">' + ((board.findIndex((b) => b.i === safeId) + 1) ? ord(board.findIndex((b) => b.i === safeId) + 1) : '–') + '</span>');
+                window.__lbWave && window.__lbWave(lp.querySelector('.cp-lb'));
+                { const vw = window.innerWidth, free = Math.floor((vw - 780) / 2 - 28), small = vw < 1100; let um = null; try { um = localStorage.getItem('ll-lbmin'); } catch (e) {} const mn = small ? !lbOpen : um === '1'; lp.classList.toggle('min', mn); lp.style.width = mn ? 'auto' : Math.max(190, Math.min(290, free)) + 'px';
+                  if (!lp._w) { lp._w = 1; lp.addEventListener('click', (e) => { const m = lp.classList.contains('min'); if (m || e.target.closest('.cp-mn')) { if (window.innerWidth < 1100) lbOpen = m; else { try { localStorage.setItem('ll-lbmin', m ? '0' : '1'); } catch (er) {} } paintBar(); } }); window.addEventListener('resize', () => { if (document.getElementById('cp-lbp')) paintBar(); }); } }
+                const sc = document.getElementById('s-code'), r = sc ? sc.getBoundingClientRect() : null; lp.style.top = Math.round((r && r.bottom > 0 ? r.bottom : 64) + 12) + 'px';
+              } else if (lp) lp.remove();
+              d.classList.toggle('cp-lb-on', !!st.lb); return;
+            }
+            d.classList.remove('cp-lb-on'); { const ol = document.getElementById('cp-lbp'); if (ol) ol.remove(); }
             if (!bar) { bar = document.createElement('div'); bar.id = 'cp-bar'; document.body.appendChild(bar); }
-            const N = st.cards.length, done = mine >= N && idx >= N;
-            const rank = board.findIndex((b) => b.i === safeId) + 1;
-            const top = board.slice(0, 5);
-            bar.innerHTML = '<div class="cp-lb"><div class="cp-t">Leaderboard</div>' + (top.length ? top.map((b, k) => '<div class="cp-r' + (b.i === safeId ? ' me' : '') + '"><span>' + (k + 1) + '</span><b>' + '<span class="cp-em">' + em(b.e) + '</span>' + esc(b.n) + '</b><em>' + (b.c >= N ? 'Done' : 'Card ' + (b.c + 1)) + '</em></div>').join('') : '<div class="cp-r"><b>Be the first to finish a card</b></div>') + (rank > 5 ? '<div class="cp-r me"><span>' + rank + '</span><b>You</b><em>' + (mine >= N ? 'Done' : 'Card ' + (mine + 1)) + '</em></div>' : '') + '</div>' +
-              '<div class="cp-nav"><button type="button" id="cp-prev"' + (idx <= 0 || done ? ' disabled' : '') + '>Back</button><span class="cp-pg">' + (done ? 'All ' + N + ' cards done' : 'Card ' + (idx + 1) + ' of ' + N) + (rank ? ' · ' + ord(rank) : '') + '</span><button type="button" id="cp-next" class="go"' + (done ? ' disabled' : '') + '>' + (idx >= N - 1 ? 'Finish' : 'Next card') + '</button></div>';
+            const done = mine >= N && idx >= N;
+            bar.innerHTML = (st.lb ? lbHtml(N) : '') +
+              '<div class="cp-nav"><button type="button" id="cp-prev"' + (idx <= 0 || done ? ' disabled' : '') + '>Back</button><span class="cp-pg">' + (done ? 'All ' + N + ' cards done' : lab()) + '</span><button type="button" id="cp-next" class="go"' + (done ? ' disabled' : '') + '>' + nextLabel() + '</button></div>';
             const p = bar.querySelector('#cp-prev'), nx = bar.querySelector('#cp-next');
-            if (p) p.onclick = () => { if (idx > 0) { idx--; show(); } };
-            if (nx) nx.onclick = () => {
-              if (idx >= N) return; idx++;
-              if (idx > mine) { mine = idx; update(studentRef, { card: mine, cardAt: Date.now(), cardId: st.t0 }).catch(() => {}); }
-              show();
+            if (p) p.onclick = goPrev; if (nx) nx.onclick = goNext;
+          }
+          /* text cards: the teacher's page read the booklet text and rebuilt it as clean cards (title + a few questions); red text is tap-to-reveal */
+          let lastPct = 0, lastLes = null;
+          /* live progress bar for the lesson the student is on: one segment per part, labelled above, with a dividing line between parts */
+          function progHtml(c) {
+            if (!c || !c.l) return '';
+            const cs = st.cards, segs = [{ n: 0 }]; let pos = 0, total = 0;
+            for (let k = 0; k < cs.length; k++) { const x = cs[k]; if (!x || Array.isArray(x) || x.l !== c.l) continue; if (x.k === 'end') continue; if (x.k === 'part') { segs.push({ n: 0 }); continue; } segs[segs.length - 1].n++; total++; if (k <= idx) pos++; }
+            if (!total) return '';
+            const pct = Math.round(pos / total * 100), multi = segs.length > 1; let acc = 0, lab = '', div = '';
+            segs.forEach((g, k) => { lab += '<span style="width:' + (g.n / total * 100) + '%">' + (multi ? 'Part ' + (k + 1) : '') + '</span>'; acc += g.n; if (k < segs.length - 1) div += '<u style="left:' + (acc / total * 100) + '%"></u>'; });
+            const from = lastLes === c.l ? lastPct : 0; lastPct = pct; lastLes = c.l;
+            return '<div class="cpc-prog"><div class="cpc-pl">' + lab + '</div><div class="cpc-pb"><i style="width:' + from + '%" data-to="' + pct + '"></i>' + div + '</div></div>';
+          }
+          function paintCard() {
+            const N = st.cards.length, d = document.documentElement; d.classList.add('cp-text'); sv('i', idx);
+            let el = document.getElementById('cp-card'); if (!el) { el = document.createElement('div'); el.id = 'cp-card'; document.body.appendChild(el); }
+            const fmt = (t) => esc(t).replace(/\u2039([\s\S]*?)\u203a/g, '<span class="cp-red" role="button" tabindex="0">$1</span>');
+            let h;
+            if (idx >= N) h = '<div class="cpc cpc-done"><h2>All done</h2><p>You finished all ' + N + ' cards.</p></div>';
+            else {
+              const c = st.cards[idx], w = c.w ? String(c.w).replace(/^worked example\s*/i, '') : '', chip = c.l ? 'Lesson ' + c.l : 'Card ' + (idx + 1) + ' of ' + N, pr = progHtml(c);
+              if (c.k === 'end') h = '<div class="cpc cpc-part cpc-end"><div class="cpc-n">' + esc(chip) + '</div>' + pr + '<div class="cpc-mid"><div class="cpc-tick"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2>' + esc(c.m || 'Lesson complete!') + '</h2>' +
+                (c.nx ? '': '<p>You have finished every lesson in this booklet.</p>') + '</div></div>';
+              else if (c.k === 'part') h = '<div class="cpc cpc-part"><div class="cpc-n">' + esc(chip) + '</div>' + pr + '<div class="cpc-mid"><div class="cpc-tick"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2>' + esc(c.m || 'Well done!') + '</h2><p>Part ' + c.n + ' of ' + c.pt + ' complete</p></div></div>';
+              else if (c.k === 'title') h = '<div class="cpc cpc-title"><div class="cpc-n">' + esc(chip) + '</div>' + pr + '<div class="cpc-les">Lesson ' + esc(c.l) + '</div><h2 class="cpc-big">' + esc(c.h || '') + '</h2>' +
+                (c.lq ? '<div class="cpc-lq"><b>Learning question</b><span>' + esc(c.lq) + '</span></div>' : '') +
+                (c.kw && c.kw.length ? '<div class="cpc-kw"><b>Key words</b><div>' + c.kw.map((k) => '<span>' + esc(k) + '</span>').join('') + '</div></div>' : '') + '</div>';
+              else if (c.k === 'text') h = '<div class="cpc"><div class="cpc-n">' + esc(chip) + '</div>' + pr + '<h2>' + esc(c.h || '') + '</h2>' + (c.b ? '<ul class="cpc-ul">' + (c.p || []).map((x) => '<li>' + fmt(x) + '</li>').join('') + '</ul>' + (c.dg ? '<figure class="cpc-dg" data-dg="' + esc(JSON.stringify(c.dg)) + '"><figcaption>' + esc(c.dg.c || '') + '</figcaption></figure>' : '') : (c.p || []).map((x) => '<p class="cpc-p">' + fmt(x) + '</p>').join('')) + '</div>';
+              else h = '<div class="cpc"><div class="cpc-n">' + esc(chip) + '</div>' + (c.s && String(c.s).toLowerCase() !== String(c.h || '').toLowerCase() ? '<span class="cpc-s">' + esc(c.s) + '</span>' : '') + pr + '<h2>' + esc(String(c.h || 'Questions').split('\n')[0]) + '</h2>' + String(c.h || '').split('\n').slice(1).map((x) => '<div class="cpc-h2">' + fmt(x) + '</div>').join('') + (w ? '<div class="cpc-w"><b>Worked example</b><span>' + fmt(w) + '</span></div>' : '') + '<ol class="cpc-q">' +
+                (c.q || []).map((q) => { const m = String(q).match(/^((?:question|q)?\s*\d{1,3}\s*[.)]?)\s*([\s\S]*)$/i); return '<li><div class="cpc-t"><b>' + esc(m ? m[1].trim() : '') + '</b><span>' + fmt(m ? m[2] : q) + '</span></div></li>'; }).join('') + '</ol></div>';
+            }
+            el.innerHTML = h;
+            el.querySelectorAll('.cpc-dg').forEach((f) => { let d = null; try { d = JSON.parse(f.dataset.dg); } catch (_) {} if (!d || !window.__cpDiagram) { f.remove(); return; } window.__cpDiagram(d).then((u) => { if (!f.isConnected) return; if (!u) { f.remove(); return; } const im = document.createElement('img'); im.alt = d.c || 'Lesson diagram'; im.src = u; f.insertBefore(im, f.firstChild); }); });
+            { const bx0 = el.firstElementChild; if (bx0) { const body = document.createElement('div'); body.className = 'cpc-body'; while (bx0.firstChild) body.appendChild(bx0.firstChild); bx0.appendChild(body);
+              const nv = document.createElement('div'); nv.className = 'cpc-nav'; const dn = idx >= N;
+              nv.innerHTML = '<button type="button" class="cpn-b"' + (idx <= 0 || dn ? ' disabled' : '') + '>Back</button><button type="button" class="cpn-n"' + (dn ? ' disabled' : '') + '>' + nextLabel() + '</button>';
+              nv.firstChild.onclick = goPrev; nv.lastChild.onclick = goNext; bx0.appendChild(nv); } }
+            requestAnimationFrame(() => requestAnimationFrame(() => { const f = el.querySelector('.cpc-pb i'); if (f) f.style.width = f.dataset.to + '%'; })); const bx = el.querySelector('.cpc-body'); if (bx) bx.scrollTop = 0;
+            el.onclick = (e) => {
+              const r = e.target.closest && e.target.closest('.cp-red'); if (!r) return; r.classList.toggle('on');
+              if (r.classList.contains('on')) {   /* the leaderboard counts answers revealed (each one once) */
+                const key = idx + ':' + [...el.querySelectorAll('.cp-red')].indexOf(r);
+                if (!seen.has(key)) { seen.add(key); score = seen.size; sv('r', JSON.stringify([...seen])); if (!st.lib) update(studentRef, { card: score, cardAt: Date.now(), cardId: st.t0 }).catch(() => {}); paintBar(); }
+              }
             };
+            d.style.setProperty('--cpb', '22px');
           }
           function show(p) {
+            if (on() && st.cards[0] && !Array.isArray(st.cards[0])) { paintBar(); paintCard(); return; }
+            document.documentElement.classList.remove('cp-text'); { const oc = document.getElementById('cp-card'); if (oc) oc.remove(); }
             const pvv = p || pv; if (!on() || !pdfDoc || pvv.doc !== pdfDoc) { paintBar(); return; }
             const N = st.cards.length;
             if (idx >= N) { pvv.setCrop(null); pvv.setLock(1); const m = document.querySelector('.canvas-scroll-area'); paintBar(); return; }
@@ -2622,16 +2764,260 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
             pvv.setLock(c[0]); pvv.setCrop({ p: c[0], y0: c[1], y1: c[2] }); paintBar();
           }
           window.__cpShow = show;
+          /* cards follow the teacher's booklet page the same way the booklet does: on load, and when a pause ends */
+          window.__cpJump = (why) => {
+            if (!on() || !isTxt()) return;
+            if (!window.__tpKnown) { window.__cpPending = true; return; }
+            window.__cpPending = false; let k = -1; st.cards.forEach((c, n) => { if (c && c.pg && c.pg <= teacherPage) k = n; });
+            if (k < 0 || k === idx) return; idx = k; if (why !== 'start') show();
+          };
+          /* lesson picker: the Lessonlab logo opens a list of lessons instead of the page wheel while cards are on */
+          const lessons = () => { const L = []; (st && st.cards || []).forEach((c, k) => { if (c && !Array.isArray(c) && c.k === 'title') L.push({ l: c.l, t: c.tt || c.h || '', i: k }); }); L.forEach((x, n) => { x.end = (n + 1 < L.length ? L[n + 1].i : st.cards.length) - 1; }); return L; };
+          window.__cpLabel = () => { if (!on() || !st.cards[0] || Array.isArray(st.cards[0])) return ''; const c = st.cards[Math.min(idx, st.cards.length - 1)]; return c && c.l ? 'Lesson ' + c.l : ''; };
+          const closeLes = () => { const p = document.getElementById('pw-les'); if (p) p.remove(); };
+          function openLes() {
+            closeLes(); const L = lessons(); if (!L.length) return;
+            const ROW = 40, wp = document.createElement('div'); wp.className = 'rail-pop'; wp.id = 'pw-les';
+            const box = document.createElement('div'), band = document.createElement('div'), sc = document.createElement('div'); box.className = 'pw-box'; band.className = 'pw-band'; sc.className = 'pw-scroll'; box.appendChild(band); box.appendChild(sc); wp.appendChild(box);
+            const curK = () => { let k = 0; L.forEach((x, n) => { if (x.i <= idx) k = n; }); return k; };
+            L.forEach((x, n) => { const r = document.createElement('div'); r.className = 'pw-row'; r.textContent = 'Lesson ' + x.l; r.dataset.k = n; r.addEventListener('click', () => sc.scrollTo({ top: n * ROW, behavior: 'smooth' })); sc.appendChild(r); });
+            const mark = () => { const k = Math.min(L.length - 1, Math.max(0, Math.round(sc.scrollTop / ROW))); sc.querySelectorAll('.pw-row').forEach((r) => r.classList.toggle('on', +r.dataset.k === k)); return k; };
+            document.body.appendChild(wp);
+            const fb = document.querySelector('.float-brand'), r = fb ? fb.getBoundingClientRect() : { left: innerWidth / 2, width: 0, bottom: 70 };
+            wp.style.left = Math.max(8, Math.min(r.left + r.width / 2 - wp.offsetWidth / 2, innerWidth - wp.offsetWidth - 8)) + 'px'; wp.style.top = Math.round(r.bottom + 10) + 'px'; wp.style.zIndex = '2147483200';
+            sc.scrollTop = curK() * ROW; mark(); let ct = null;
+            sc.addEventListener('scroll', () => { const k = mark(); clearTimeout(ct); ct = setTimeout(() => { if (k !== curK()) { idx = L[k].i; show(); } }, 220); });
+          }
+          document.addEventListener('click', (e) => {
+            const pl = document.getElementById('pw-les');
+            if (on() && st.cards[0] && !Array.isArray(st.cards[0]) && lessons().length && e.target.closest && e.target.closest('.float-brand')) { e.stopPropagation(); e.preventDefault(); if (pl) closeLes(); else openLes(); return; }
+            if (pl && !e.target.closest('#pw-les')) closeLes();
+          }, true);
+          document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLes(); });
           get(studentRef).catch(() => null);
-          onValue(ref(db, `${base}/session/compete`), (sn) => {
-            const v = sn.val(), was = on(), oldT = st && st.t0;
+          /* ---- saved booklets: the student makes their own cards from the booklet they are looking at ---- */
+    async function libMakeCards(onProg) {
+      const doc = pdfDoc, SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '–': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ', j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ' }, SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '–': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ' };
+      const conv = (s, map) => { const t = s.replace(/\s+/g, ''); return t && [...t].every((c) => map[c]) ? [...t].map((c) => map[c]).join('') : s; };
+      const SSCH = '₀-₉⁰-⁹⁺⁻₊₋⁼₌⁽⁾₍₎' + [...new Set([...Object.values(SUP), ...Object.values(SUB)])].filter((c) => !/[₀-₉⁰-⁹⁺⁻₊₋⁼₌⁽⁾₍₎]/.test(c)).join('');
+      const imgs = {};   // page number -> pictures on it
+      const lines = [];   // every line of the booklet in reading order: { p, y, x, h, t }
+      for (let n = 1; n <= doc.numPages; n++) {
+        onProg && onProg(n, doc.numPages);
+        const page = await doc.getPage(n), v0 = page.getViewport({ scale: 1 }), SC = 1.5, vp = page.getViewport({ scale: SC });
+        const tc = await page.getTextContent(); const its = tc.items.filter((it) => it.str && it.str.trim() && it.transform);
+        if (!its.length) continue;
+        try {   /* where the pictures sit on this page (fractions of the page), so a lesson's diagram can be found */
+          const ol = await page.getOperatorList(), O = pdfjsLib.OPS, U = pdfjsLib.Util, list = []; let m = [1, 0, 0, 1, 0, 0]; const stk = [];
+          ol.fnArray.forEach((fn, k) => { const a = ol.argsArray[k];
+            if (fn === O.save) stk.push(m.slice()); else if (fn === O.restore) { if (stk.length) m = stk.pop(); } else if (fn === O.transform) m = U.transform(m, a);
+            else if (fn === O.paintFormXObjectBegin) { stk.push(m.slice()); if (a && a[0]) m = U.transform(m, a[0]); } else if (fn === O.paintFormXObjectEnd) { if (stk.length) m = stk.pop(); }
+            else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintJpegXObject) {
+              const tm = U.transform(v0.transform, m), p0 = U.applyTransform([0, 0], tm), p1 = U.applyTransform([1, 1], tm);
+              const x0 = Math.min(p0[0], p1[0]) / v0.width, x1 = Math.max(p0[0], p1[0]) / v0.width, y0 = Math.min(p0[1], p1[1]) / v0.height, y1 = Math.max(p0[1], p1[1]) / v0.height;
+              if ((x1 - x0) * (y1 - y0) > 0.008 && x1 - x0 > 0.08 && x0 > -0.01 && x1 < 1.01) list.push({ x0, y0, x1, y1 }); } });
+          if (list.length) imgs[n] = list;
+        } catch (_) {}
+        const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        const g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        try { await page.render({ canvasContext: g, viewport: vp }).promise; } catch (_) {}
+        const red = (it) => {
+          try {
+            const h = (it.height || 8) * SC, x = Math.max(0, Math.floor(it.x * SC)), yb = vp.height - it.y * SC, y = Math.max(0, Math.floor(yb - h)), w = Math.max(1, Math.min(cv.width - x, Math.ceil(it.width * SC))), hh = Math.max(1, Math.min(cv.height - y, Math.ceil(h * 1.25)));
+            const d = g.getImageData(x, y, w, hh).data; let ink = 0, rd = 0;
+            for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (Math.min(r, gg, b) < 215) { ink++; if (r > 120 && r - gg > 35 && r - b > 35) rd++; } }
+            return ink > 0 && rd / ink > 0.5;
+          } catch (_) { return false; }
+        };
+        const F = []; its.forEach((it) => {   /* split every run into words so a red answer sitting inside a black run is still found */
+          const str = it.str, tot = Math.max(1, str.length), h = Math.abs(it.height) || Math.abs(it.transform[3]) || 8; let m, first = true; const re = /\S+/g;
+          while ((m = re.exec(str))) { const x = it.transform[4] + (it.width || 0) * m.index / tot, w = (it.width || 0) * m[0].length / tot; F.push({ s: m[0], x, y: it.transform[5], h, w, r: red({ x, y: it.transform[5], width: w, height: h }), same: !first }); first = false; }
+        });
+        /* thin marks such as the brackets of a mark "(1)" and dashes are too faint to test on their own: they take the colour of the word beside them */
+        for (let i = 0; i < F.length; i++) { const f = F[i]; if (f.r || !/^[^\p{L}\p{N}]+$/u.test(f.s)) continue; const nb = [F[i + 1], F[i - 1]].find((z) => z && Math.abs(z.y - f.y) < 1.5 && z.r); if (nb) f.r = true; }
+        cv.width = cv.height = 0;
+        const hs = F.map((f) => f.h).sort((a, b) => a - b), med = hs[Math.floor(hs.length / 2)] || 8;
+        const big = F.filter((f) => f.h >= med * 0.9).sort((a, b) => b.y - a.y), small = F.filter((f) => f.h < med * 0.9);
+        const L = [];
+        big.forEach((f) => { let l = L.find((q) => Math.abs(q.y - f.y) < 0.45 * Math.max(q.h, f.h)); if (!l) { l = { y: f.y, h: f.h, its: [] }; L.push(l); } l.its.push({ ...f, k: 0 }); l.h = Math.max(l.h, f.h); });
+        small.forEach((f) => {
+          let best = null, bd = 1e9; L.forEach((q) => { const x0 = Math.min(...q.its.map((i) => i.x)), x1 = Math.max(...q.its.map((i) => i.x + i.w)); if (f.x < x0 - 4 || f.x > x1 + 4) return; const dy = Math.abs(f.y - q.y); if (dy < q.h * 1.1 && dy < bd) { bd = dy; best = q; } });
+          if (best) best.its.push({ ...f, k: f.y > best.y + best.h * 0.12 ? 1 : (f.y < best.y - best.h * 0.04 ? -1 : 0) });
+          else L.push({ y: f.y, h: f.h, its: [{ ...f, k: 0 }] });
+        });
+        L.sort((a, b) => b.y - a.y);
+        L.forEach((l) => {
+          l.its.sort((a, b) => a.x - b.x);
+          const segs = []; let prevEnd = null, prevF = null;
+          l.its.forEach((f) => {
+            let s = f.s.replace(/\s+/g, ' ').trim(); if (!s) return;
+            if (f.k !== 0 && prevF) f.r = prevF.r;   /* a sub/superscript is the colour of the text it belongs to */
+            prevF = f;
+            s = f.k === 1 ? conv(s, SUP) : f.k === -1 ? conv(s, SUB) : s;
+            const sp = prevEnd != null && (f.x - prevEnd > l.h * 0.12 || f.same) && f.k === 0, wide = prevEnd != null && f.x - prevEnd > l.h * 1.6 && f.k === 0 && !f.same;
+            const last = segs[segs.length - 1];
+            if (last && last.r === f.r) last.s += (wide ? '\u2003' : sp ? ' ' : '') + s; else segs.push({ s: (segs.length && wide ? '\u2003' : segs.length && sp && !f.r ? ' ' : '') + s, r: f.r });
+            prevEnd = f.x + f.w;
+          });
+          const text = segs.map((q) => q.r ? '‹' + q.s.trim() + '›' : q.s).join(' ').replace(/[ \t\r\n\f]+/g, ' ').replace(new RegExp(' ?([' + SSCH + ']+)', 'g'), '$1').replace(/\(([₀-₉]+)\)/g, (m, d) => '(' + [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).join('') + ')').trim();
+          if (text) lines.push({ p: n, y: 1 - l.y / v0.height, x: Math.min(...l.its.map((i) => i.x)) / v0.width, h: l.h / v0.height, t: text });
+        });
+      }
+      const GAP = ' ', plain = (s) => s.replace(/[‹›]/g, '').replace(/ +/g, ' ').replace(/ +/g, ' ').trim();
+      const qStart = (ln) => { if (ln.x > 0.2) return 0; const s = plain(ln.t).replace(/\b(\d)\s+(?=\d\b)/g, '$1'); const m = s.match(/^(?:question|q)\s*\.?\s*(\d{1,2})\b/i) || s.match(/^(\d{1,3})\s*[.)](?:\s?\d{1,2}\b)?(?:\s|$)/); return m ? +m[1] : 0; };
+      const seq = []; let cur = null, pend = [], q = null, last = 0, pg = 0, sect = '', lesson = null, part = 0, mode = '', modeY = 0, starterTxt = null, anyLesson = false;
+      { const sp = seq.push.bind(seq); seq.push = (o) => { if (o && o.pg === undefined) o.pg = pg; return sp(o); }; }   /* every piece remembers the booklet page it started on, so students can jump to the teacher's page */
+      const lessons = {};   // lesson number -> highest part number seen
+      const flushQ = () => { if (q && cur) cur.q.push(q.t.replace(/›\s+‹/g, ' ')); q = null; };   /* an answer that wraps onto a second line is one answer to reveal */
+      const closeStarter = () => { if (starterTxt && starterTxt.p.length) seq.push({ type: 'starter', p: starterTxt.p.map((l) => plain(l.t)) }); starterTxt = null; };
+      const newGroup = (h, w) => { flushQ(); closeStarter(); cur = { type: 'group', h: h || (cur && cur.h) || '', w: w || '', q: [], s: sect }; seq.push(cur); };
+      const MARK = /^(?:starter|plenary)\b/i;
+      /* the lines of a question box's heading: up to 2 lines sitting close together just above the worked example / first question */
+      const hdrLines = (needLast) => {
+        const ok = (l) => l.x < 0.4 && plain(l.t).length >= 6; let i = pend.length - 1;
+        if (needLast) { if (i < 0 || !ok(pend[i])) return []; } else { while (i >= 0 && !ok(pend[i])) i--; if (i < 0) return []; }
+        const out = [pend[i]]; const p = pend[i - 1];
+        if (p && ok(p) && plain(p.t).length <= 140 && out[0].y - p.y < 2.6 * Math.max(p.h, out[0].h, 0.012)) out.unshift(p);
+        return out;
+      };
+      const hdrText = (ls) => ls.map((l) => plain(l.t)).join('\n');
+      /* the lesson content of each part (the bullet points and the picture under the part's heading) */
+      let cont = null; const contDone = {};
+      const finishCont = (yEnd) => {
+        if (!cont) return; const c = cont; cont = null; if (c.cur) c.bullets.push(c.cur); if (!c.bullets.length) return;
+        flushQ(); closeStarter(); if (sect === 'Starter') { sect = ''; cur = null; last = 0; }
+        const e = { type: 'content', title: c.title, b: c.bullets.slice(0, 6) }; let best = null;
+        (imgs[c.pg] || []).forEach((r) => { if (r.y0 >= c.y0 - 0.02 && r.y0 <= (yEnd == null ? 1 : yEnd) + 0.02 && (!best || (r.x1 - r.x0) * (r.y1 - r.y0) > (best.x1 - best.x0) * (best.y1 - best.y0))) best = r; });
+        if (best) { const r4 = (v) => Math.round(v * 10000) / 10000; e.dg = { p: c.pg, x: r4(best.x0), y: r4(best.y0), w: r4(best.x1 - best.x0), h: r4(best.y1 - best.y0) }; const cap = c.side.join(' ').replace(/\s+/g, ' ').trim(); if (cap) e.dg.c = cap.slice(0, 120); }
+        seq.push(e);
+      };
+      const contLine = (ln, pt) => {
+        const c = cont;
+        if (/^worked example/i.test(pt) || qStart(ln) || (MARK.test(pt) && pt.length <= 30)) { finishCont(ln.y); return false; }
+        const r = (imgs[c.pg] || []).find((q) => q.y0 >= c.y0 - 0.02 && ln.x >= q.x0 - 0.04 && ln.x < q.x1 && ln.y >= q.y0 - 0.01 && ln.y <= q.y1 + 0.05);
+        if (r || (ln.x >= 0.62 && !(imgs[c.pg] || []).length)) { c.side.push(pt); return true; }   /* the picture's caption */
+        if (c.n) { if (ln.h > c.h * 1.05 || ln.y - c.lastY > 2.6 * Math.max(ln.h, c.h)) { finishCont(ln.y); return false; } }
+        else if (ln.y - c.y0 > 0.14) { finishCont(ln.y); return false; }
+        const bl = /^[•·▪●◦■\-–]\s+/.test(pt), txt = pt.replace(/^[•·▪●◦■\-–]\s+/, '');
+        if (!c.cur || bl || ln.y - c.lastY > 1.65 * Math.max(ln.h, c.h || ln.h)) { if (c.cur) c.bullets.push(c.cur); c.cur = txt; } else c.cur += ' ' + txt;
+        if (!c.n) c.h = ln.h; c.n++; c.lastY = ln.y; return true;
+      };
+      for (const ln of lines) {
+        if (ln.p !== pg) { if (cont) finishCont(1); pg = ln.p; pend = []; mode = ''; }
+        const pt = plain(ln.t);
+        if (ln.y > 0.985 || (ln.y > 0.9 && /^(page\s*)?\d{1,3}(\s*(of|\/)\s*\d{1,3})?$|\bpage\s*\d+\s*of\s*\d+\s*$/i.test(pt)) || /^(page\s*)?\d{1,3}$/i.test(pt)) continue;
+        /* lesson header: "Lesson 11   Part 3   Gas volumes in equations   TRIPLE ONLY" */
+        const lh = pt.match(/^lesson\s*(\d{1,3})\b/i);
+        if (lh && ln.y < 0.35) {
+          const no = +lh[1], pm = pt.match(/\bpart\s*(\d{1,2})\b/i), pn = pm ? +pm[1] : 1;
+          const title = pt.replace(/^lesson\s*\d+/i, '').replace(/\bpart\s*\d+(\s*of\s*\d+)?/i, '').replace(/\b(triple only|higher tier|foundation tier|higher|foundation|separate science)\b/ig, '').replace(/^[\s·\-–:]+|[\s·\-–:]+$/g, '').trim();
+          flushQ(); anyLesson = true;
+          if (!lesson || lesson.no !== no) { closeStarter(); lesson = { no, title, lq: '', kw: [] }; lessons[no] = pn; part = pn; sect = ''; last = 0; pend = []; seq.push({ type: 'title', les: lesson }); mode = ''; }
+          else { if (!lesson.title && title) lesson.title = title; if (pn !== part) { if (cont) finishCont(ln.y); closeStarter(); seq.push({ type: 'part', no, part }); part = pn; lessons[no] = Math.max(lessons[no] || 1, pn); sect = ''; last = 0; pend = []; mode = ''; } }
+          if (pm && !contDone[no + ':' + pn]) { contDone[no + ':' + pn] = 1; if (cont) finishCont(ln.y); cont = { pg: ln.p, y0: ln.y, lastY: ln.y, h: 0, n: 0, bullets: [], cur: null, side: [], title: title.replace(/^answers?\b[\s·\-–:]*/i, '').trim() }; }
+          continue;
+        }
+        if (ln.y < 0.05) continue;
+        /* learning question and key words, kept on the lesson's first card */
+        const lq = pt.match(/^(?:learning question|lesson question|key question|big question|lq)\s*[:\-–]?\s*(.*)$/i), kw = pt.match(/^key\s*words?\s*[:\-–]?\s*(.*)$/i);
+        if (lesson && (lq || kw)) { mode = lq ? 'lq' : 'kw'; modeY = ln.y; const rest = (lq || kw)[1]; if (lq && rest) lesson.lq = rest; if (kw && rest) lesson.kw.push(...ln.t.replace(/^key\s*words?\s*[:\-–]?\s*/i, '').split(/ +|,\s*/).map(plain).filter(Boolean)); continue; }
+        if (mode && lesson && !MARK.test(pt) && !/^worked example/i.test(pt) && !qStart(ln) && ln.y - modeY < 3.2 * Math.max(ln.h, 0.012) && ln.x < 0.7) {
+          modeY = ln.y; if (mode === 'lq') lesson.lq = (lesson.lq + ' ' + pt).trim(); else lesson.kw.push(...ln.t.split(/ +|,\s*/).map(plain).filter(Boolean)); continue;
+        }
+        if (cont && contLine(ln, pt)) continue;
+        mode = '';
+        if (sect === 'Starter' && pt.length <= 40 && /^(questions?|exam questions?|main( task)?|practice|activity|task|learn|explain|plenary|exit ticket|review)\b/i.test(pt) && !qStart(ln)) { flushQ(); closeStarter(); sect = ''; cur = null; pend = []; last = 0; continue; }
+        if (MARK.test(pt) && pt.length <= 30) { flushQ(); closeStarter(); sect = /^starter/i.test(pt) ? 'Starter' : 'Plenary'; cur = null; pend = []; last = 0; starterTxt = sect === 'Starter' ? { p: [] } : null; continue; }
+        const num = qStart(ln);
+        if (/^worked example/i.test(pt)) {
+          const hds = hdrLines(false); if (hds.length && starterTxt) starterTxt.p = starterTxt.p.filter((x) => !hds.includes(x));
+          newGroup(hds.length ? hdrText(hds) : (cur && cur.h) || 'Worked example', ln.t); pend = []; q = null; continue;
+        }
+        if (num && (last === 0 || num === last + 1 || num === 1)) {
+          flushQ(); last = num;
+          const hd = pend[pend.length - 1], hdOk = hd && hd.x < 0.4 && plain(hd.t).length <= 90 && /[?:]$/.test(plain(hd.t)), hds = hdOk ? hdrLines(true) : [];
+          if (hdOk && starterTxt) starterTxt.p = starterTxt.p.filter((x) => !hds.includes(x));
+          if (!cur || hdOk) newGroup(hdOk ? hdrText(hds) : '', ''); else closeStarter();
+          pend = []; q = { t: ln.t, y: ln.y, x: ln.x, h: ln.h }; continue;
+        }
+        if (q && ln.x >= q.x - 0.02 && ln.x < 0.6 && ln.y - q.y < 2.4 * Math.max(ln.h, q.h) && !/^worked example/i.test(pt)) { q.t += ' ' + ln.t; q.y = ln.y; continue; }
+        flushQ();
+        if (sect === 'Starter' && cur && cur.q.length && pt.length >= 70 && ln.x < 0.5) { closeStarter(); sect = ''; cur = null; last = 0; }
+        if (starterTxt && !cur && ln.x < 0.7) starterTxt.p.push(ln); pend.push(ln);
+        if (pend.length > 6) pend.shift();
+      }
+      finishCont(1); flushQ(); closeStarter();
+      const clean = (s) => String(s || '').replace(/ +/g, ' ').replace(/ +/g, ' ').trim();
+      const MSG = ['Well done!', 'Brilliant work!', 'Nice one!', 'You’re flying!', 'Great effort!', 'Superb!', 'Keep it up!', 'Smashing!', 'Top work!', 'Fantastic!'];
+      const cards = []; let mi = 0, curLesson = null;
+      seq.forEach((e) => {
+        const n0 = cards.length;
+        if (e.type === 'title') { curLesson = e.les; const c = { v: 3, k: 'title', l: e.les.no, tt: clean(e.les.title).slice(0, 200), h: clean(e.les.title).slice(0, 200) || 'Lesson ' + e.les.no }; if (e.les.lq) c.lq = clean(e.les.lq).slice(0, 400); const kw = e.les.kw.map(clean).filter(Boolean).slice(0, 24).map((s) => s.slice(0, 60)); if (kw.length) c.kw = kw; cards.push(c); }
+        else if (e.type === 'part') cards.push({ v: 3, k: 'part', l: curLesson ? curLesson.no : 0, n: e.part, pt: lessons[curLesson ? curLesson.no : 0] || e.part + 1, m: MSG[mi++ % MSG.length], h: 'Part ' + e.part + ' complete' });
+        else if (e.type === 'content') { const c = { v: 3, k: 'text', b: 1, l: curLesson ? curLesson.no : 0, s: 'Lesson content', h: clean(e.title).slice(0, 200) || 'Lesson content', p: e.b.map((s) => clean(s).slice(0, 400)) }; if (e.dg) c.dg = e.dg; cards.push(c); }
+        else if (e.type === 'starter') cards.push({ v: 3, k: 'text', l: curLesson ? curLesson.no : 0, s: 'Starter', h: 'Starter', p: e.p.map((s) => clean(s).slice(0, 500)).slice(0, 10) });
+        else if (e.q.length) {
+          /* exam-style questions (they show a mark like [3]) get their own cards, so they are never mixed in with the quick ones */
+          const isEx = (s) => /\[\s*\d+\s*\]/.test(plain(s)), runs = [];
+          e.q.forEach((s) => { const x = isEx(s); const r = runs[runs.length - 1]; if (r && r.x === x) r.q.push(s); else runs.push({ x, q: [s] }); });
+          runs.forEach((r) => {
+            const per = r.x ? 3 : 4, k = Math.ceil(r.q.length / per), size = Math.ceil(r.q.length / k);
+            for (let i = 0; i < r.q.length; i += size) { const c = { v: 3, h: r.x ? 'Exam questions' : clean(e.h || (e.s === 'Starter' ? 'Starter' : 'Questions')).slice(0, 200), q: r.q.slice(i, i + size).map((s) => clean(s).slice(0, 800)) }; if (e.w && !r.x) c.w = clean(e.w).slice(0, 300); if (e.s && !r.x) c.s = e.s; if (curLesson) c.l = curLesson.no; cards.push(c); }
+          });
+        }
+        for (let k = n0; k < cards.length; k++) if (e.pg) cards[k].pg = e.pg;
+      });
+      /* a lesson-complete card after the last card of each lesson, pointing at the next lesson */
+      { const titles = {}; cards.forEach((c) => { if (c.k === 'title') titles[c.l] = c.tt || c.h; });
+        const out = []; let prevL = 0;
+        const LMSG = ['Lesson complete, well done!', 'Brilliant, that lesson is done!', 'Superb work, lesson finished!', 'You smashed that lesson!', 'Fantastic effort, lesson complete!'];
+        let li = 0;
+        const endCard = (l, nx) => ({ v: 3, k: 'end', l, nx: nx || 0, nt: nx ? String(titles[nx] || '').slice(0, 200) : '', m: LMSG[li++ % LMSG.length], h: 'Lesson ' + l + ' complete' });
+        cards.forEach((c) => { if (c.l && prevL && c.l !== prevL) out.push(endCard(prevL, c.l)); out.push(c); if (c.l) prevL = c.l; });
+        if (prevL) out.push(endCard(prevL, 0));
+        cards.length = 0; out.forEach((c) => cards.push(c)); }
+      /* count the cards inside each lesson (part-break and lesson-end cards aren't counted); the count starts again at the next lesson */
+      const tot = {}; cards.forEach((c) => { if (c.l && c.k !== 'part' && c.k !== 'end') tot[c.l] = (tot[c.l] || 0) + 1; });
+      const cnt = {}; cards.forEach((c) => { if (c.l && c.k !== 'part' && c.k !== 'end') { cnt[c.l] = (cnt[c.l] || 0) + 1; c.i = cnt[c.l]; c.t = tot[c.l]; } });
+      return cards.filter((c) => c.k === 'title' || c.k === 'part' || c.k === 'text' || (c.q && c.q.length)).length >= 2 && cards.some((c) => !c.k || c.k === 'text' || c.q && c.q.length) ? cards : [];
+    }
+
+          const dgCache = new Map();
+          window.__cpDiagram = async (dg) => {   /* a lesson's diagram: cut out of the booklet page it sits on */
+            try {
+              if (!pdfDoc || !dg || !(dg.w > 0) || !(dg.h > 0)) return null;
+              const k = (pdfDoc.fingerprints ? pdfDoc.fingerprints[0] : '') + ':' + dg.p + ':' + dg.x + ':' + dg.y; if (dgCache.has(k)) return dgCache.get(k);
+              const page = await pdfDoc.getPage(dg.p), v0 = page.getViewport({ scale: 1 }), S = Math.min(4, Math.max(2, 1000 / (dg.w * v0.width))), vp = page.getViewport({ scale: S });
+              const cw = Math.max(1, Math.round(dg.w * vp.width)), ch = Math.max(1, Math.round(dg.h * vp.height)), cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+              const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+              await page.render({ canvasContext: g, viewport: vp, transform: [1, 0, 0, 1, -Math.round(dg.x * vp.width), -Math.round(dg.y * vp.height)] }).promise;
+              const u = cv.toDataURL('image/jpeg', 0.9); dgCache.set(k, u); return u;
+            } catch (e) { return null; }
+          };
+          
+          const libCache = new Map(); let libTok = 0;
+          window.__libCardsEnter = async (id, prevDoc) => {
+            const tok = ++libTok; for (let i = 0; i < 100 && (!pdfDoc || pdfDoc === prevDoc); i++) await new Promise((r) => setTimeout(r, 100));
+            if (tok !== libTok || !window.__libViewing || !pdfDoc) return;
+            let cards = libCache.get(id); if (!cards) { try { cards = await libMakeCards(() => {}); } catch (e) { console.error(e); cards = []; } if (cards.length) libCache.set(id, cards); }
+            if (tok !== libTok || !window.__libViewing || !cards.length) return;
+            applySt({ lib: true, on: true, lb: false, mode: 'choice', t0: 'lib_' + id, cards, board: [] }, on());
+          };
+          window.__libCardsLeave = () => { libTok++; if (st && st.lib) { const was = on(); applySt(real, was); } };
+          const applySt = (v, was) => {
+            const oldT = st && st.t0;
             st = v;
             if (on()) {
               board = Array.isArray(v.board) ? v.board : [];
-              if (!was || oldT !== v.t0) { idx = 0; mine = 0; get(studentRef).then((r) => { const d = r.val() || {}; if (d.cardId === v.t0) { mine = +d.card || 0; idx = Math.min(mine, v.cards.length); } show(); }).catch(() => show()); }
+              if (!was || oldT !== v.t0) { idx = 0; mine = 0; score = 0; seen = new Set(); if (isTxt()) { try { seen = new Set(JSON.parse(localStorage.getItem(lk('r')) || '[]')); score = seen.size; mine = +localStorage.getItem(lk('m')) || 0; idx = Math.min(+localStorage.getItem(lk('i')) || 0, v.cards.length); if (score) update(studentRef, { card: score, cardAt: Date.now(), cardId: v.t0 }).catch(() => {}); } catch (_) {} if (window.__cpJump) window.__cpJump('start'); show(); } else get(studentRef).then((r) => { const d = r.val() || {}; if (d.cardId === v.t0) { mine = +d.card || 0; idx = Math.min(mine, v.cards.length); } show(); }).catch(() => show()); }
               else paintBar();
             } else if (was) { pv.setCrop(null); paintBar(); applyMode(); }
-          });
+            window.dispatchEvent(new Event('ll-cpst'));
+          };
+          onValue(ref(db, `${base}/session/compete`), (sn) => { const v = sn.val(); real = v; if (st && st.lib) return; const was = on(); if (was && st && st.mode !== 'choice' && v && v.mode === 'choice' && v.t0 === st.t0) { try { localStorage.setItem(lk('c'), '1'); } catch (_) {} } applySt(v, was); });   /* On -> Students choose keeps cards on until the student switches them off */
+          window.__cpState = () => (st && st.on && Array.isArray(st.cards) && st.cards.length ? (st.mode === 'choice' ? 'choice' : 'on') : 'off');
+          window.__cpLocal = () => { try { return localStorage.getItem(lk('c')) === '1'; } catch (_) { return false; } };
+          window.__cpToggle = () => { if (!st || st.mode !== 'choice') return; const was = on(); try { localStorage.setItem(lk('c'), was ? '0' : '1'); } catch (_) {} applySt(st, was); };
         }
 
         onValue(ref(db, `${base}/session/zoom`), (snap) => { const z = Number(snap.val()); teacherZoom = z >= 1 ? z : 1; });
@@ -2644,7 +3030,7 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
         onValue(ref(db, `${base}/session/soloWork`), (snap) => {
           const wasPaused = !isSoloWork; isSoloWork = !!snap.val();
           soloKnown = true; pauseSync();
-          if (isSoloWork && wasPaused && teacherPage) { currentPage = teacherPage; }   /* pause over: catch up to the teacher's page */
+          if (isSoloWork && wasPaused && teacherPage) { currentPage = teacherPage; }   if (isSoloWork && wasPaused && window.__cpJump) window.__cpJump('pause');   /* pause over: catch up to the teacher's page */
           updatePageUI(currentPage); applyMode();
           if (isSoloWork) {
             modePill.className = 'status-pill pill-solo';
@@ -2660,7 +3046,7 @@ html.ll-flat body:not(#z):not(#y) { height: var(--ll-h, 100dvh) !important; widt
         // Synchronized Page Turns
         onValue(ref(db, `${base}/session/currentPage`), (snap) => {
           const targetPage = snap.val();
-          if (targetPage) { teacherPage = targetPage; }   /* remembered; applied when the pause ends */
+          if (targetPage) { teacherPage = targetPage; window.__tpKnown = true; if (window.__cpPending && window.__cpJump) window.__cpJump('late'); }   /* remembered; applied when the pause ends */
         });
 
         // Confetti & Star Rewards (start from the 9s they already have so rejoining doesn't trigger confetti)
@@ -3612,6 +3998,10 @@ html body #code-badge .cb-name:not(#z):not(#y) { font-weight: 700 !important; fo
 html body #s-me b:not(#z):not(#y), html body #s-me small:not(#z):not(#y), html body #s-me *:not(svg):not(path):not(#z):not(#y) { font-family: "LL Quicksand", system-ui, sans-serif !important;}
 
 html body #prof-pop .pf-name:not(#z):not(#y) { display: block; width: 100%; box-sizing: border-box; border: 0; border-bottom: 2px solid rgba(255,127,192,0.35); border-radius: 0; background: transparent !important; padding: 0 0 2px; outline: 0; font: 800 1.15rem "LL Quicksand", Arial, sans-serif !important; color: rgb(255,127,192) !important;}
+html body #prof-pop .pf-top { min-width: 0;} html body #prof-pop .pf-who { flex: 1 1 0; min-width: 0; overflow: hidden;}
+html body #prof-pop .pf-nrow { display: flex; gap: 10px; align-items: flex-end; width: 100%; min-width: 0; box-sizing: border-box;}
+html body #prof-pop .pf-nrow .pf-first:not(#z):not(#y) { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+html body #prof-pop .pf-nrow .pf-init:not(#z):not(#y) { flex: none; width: 2.1em; text-align: center; text-transform: uppercase;}
 html body #prof-pop .pf-name:focus { border-bottom-color: rgb(255,127,192);}
 
 /* ===== top-left bubble: same length on teacher and student, profile icon in the same place ===== */
@@ -3653,8 +4043,12 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
 .lib-edit { flex: 1; min-width: 0; font: 700 .85rem Quicksand, Arial, sans-serif; padding: 7px 9px; border-radius: 10px; border: 2px solid rgba(255,255,255,.5); background: rgba(0,0,0,.25); color: inherit; outline: 0;}
 .lib-empty { padding: 14px 8px; font-size: .82rem; opacity: .75; text-align: center;}
 .lib-note { margin: 8px 2px 0; font-size: .68rem; opacity: .6; line-height: 1.35;}
-#old-bar { position: fixed; z-index: 70; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 999px; background: rgba(30,40,80,.94); color: #fff; font: 700 .85rem Quicksand, Arial, sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,.3);}
+#old-bar { position: fixed; z-index: 70; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 999px; background: rgba(30,40,80,.94); color: #fff; font: 700 .85rem Quicksand, Arial, sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,.3);}
 #old-bar[hidden] { display: none;}
+#old-bar { padding: 0 !important; background: none !important; box-shadow: none !important; gap: 0 !important;}
+#old-bar span { display: none !important;}
+#old-bar button { padding: 11px 22px !important; background: #000 !important; color: rgb(240,98,170) !important; font-size: .92rem !important; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: transform .15s ease-out, background-color .15s;}
+#old-bar button:hover { background: rgb(28,28,30) !important; transform: scale(1.04);}
 #old-bar button { border: 0; border-radius: 999px; padding: 7px 14px; background: #fff; color: #23336b; font: 700 .82rem Quicksand, Arial, sans-serif; cursor: pointer;}
 #lib-pop.rail-pop { position: fixed !important; z-index: 60;}
 
@@ -3678,6 +4072,22 @@ html body #rejoin-splash .rj-spin:not(#z) { border-top-color: rgb(255,127,192) !
 #sec-flat #flat-btn svg { width: 26px; height: 26px;}
 #sec-flat #flat-btn.open { color: rgb(255,127,192);}
 #sec-flat #flat-btn.dis { opacity: .3; cursor: not-allowed;}
+#sec-cards { flex: none; display: flex; justify-content: center; width: 100%; margin-top: 2px;}
+#sec-cards #cards-btn { background: transparent !important; box-shadow: none !important; color: #fff; cursor: pointer; position: relative;}
+#sec-cards #cards-btn.open, #sec-cards #cards-btn.open svg { color: #fff;}
+html body #sec-cards #cards-btn.dis:not(#z), html body #sec-cards #cards-btn.dis:not(#z) svg { color: rgb(128,126,142) !important; cursor: default;}
+html body #sec-cards #cards-btn.dis:not(#z):hover { transform: none !important; background: transparent !important; box-shadow: none !important; filter: none !important; opacity: 1;}
+html body #sec-cards #cards-btn.dis:not(#z), html body #sec-cards #cards-btn.dis:not(#z):active { pointer-events: none !important; filter: none !important; box-shadow: none !important; opacity: 1 !important;}
+html body #sec-cards #cards-btn:not(#z) { filter: none !important; box-shadow: none !important; opacity: 1 !important;}
+html body #sec-cards:not(#z) { margin-top: 4px; justify-content: center; align-items: center;}
+html body #sec-cards #cards-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; flex: none !important;}
+#cards-btn svg { width: 26px; height: 26px; margin: 0 !important;}
+#cards-btn .ft-ico { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 30px;} #cards-btn .ft-ico > svg { width: 28px !important; height: 28px !important;}
+#cards-btn .ft-tog { position: absolute; top: -3px; right: -9px; width: 21px; height: 12px; border-radius: 7px; background: rgb(242,183,5); box-shadow: 0 0 0 1.5px rgb(20,20,20);}
+#cards-btn .ft-tog::after { content: ''; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: rgb(20,20,20);}
+#cards-btn .ft-tog.off { background: rgb(120,120,126);} #cards-btn .ft-tog.off::after { left: 2px; right: auto; background: rgb(235,235,235);}
+#cards-btn .ft-tick { position: absolute; top: -3px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: rgb(242,183,5); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1.5px rgb(20,20,20);}
+#cards-btn .ft-tick svg { width: 10px !important; height: 10px !important; stroke: rgb(20,20,20) !important; stroke-width: 3.6; fill: none;}
 
 html body #sec-flat:not(#z) { margin-top: 4px; justify-content: center; align-items: center;}
 html body #sec-flat #flat-btn:not(#z) { display: flex !important; align-items: center !important; justify-content: center !important; width: 56px !important; min-width: 56px !important; height: 46px !important; margin: 0 auto !important; padding: 0 !important; flex: none !important;}
@@ -3785,6 +4195,14 @@ html.is-paused .float-brand:not(#z) { visibility: hidden !important;}
 html #sec-mode-btn:not(#z), html #sec-mode-btn:not(#z) .pp-ico, html #sr #sec-mode-btn:not(#z) { color: rgb(128,126,142) !important;}
 html #sec-mode-btn:not(#z) .pp-cap { color: rgb(128,126,142) !important; opacity: 1 !important;}
 html #sec-mode-btn:not(#z) .pp-ico > svg, html #sec-mode-btn:not(#z) .pp-ico > svg * { fill: rgb(128,126,142) !important;}
+#sec-mode-btn .pp-ticksolo { display: none;}
+html #sec-mode-btn:not(#z) .pp-cap { display: none !important;}
+html #sec-mode-btn:not(#z) { height: 46px !important;}
+html #sec-mode:not(#z) { height: 46px !important; margin-top: 2px !important; padding: 0 !important;}
+html #sec-mode:not(#z) #sec-mode-btn:not(#z) { margin: 0 !important; height: 46px !important;}
+html #sec-mode-btn:not(#z)[data-m="2"] .pp-ico > svg.pp-play, html #sec-mode-btn:not(#z)[data-m="2"] .pp-ico > svg.pp-pause, html #sec-mode-btn:not(#z)[data-m="2"] .pp-tick { display: none !important;}
+html #sec-mode-btn:not(#z)[data-m="2"] .pp-ico > svg.pp-ticksolo { display: block !important; width: 30px; height: 30px;}
+html #sec-mode-btn:not(#z)[data-m="2"] .pp-ico > svg.pp-ticksolo, html #sec-mode-btn:not(#z)[data-m="2"] .pp-ico > svg.pp-ticksolo * { fill: none !important; stroke: rgb(128,126,142) !important; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round;}
 
 /* popups: buttons emphasise their colour on hover */
 html .rail-pop .btn.green:not(#z):not(#y):hover, html .s-pop .btn.green:not(#z):not(#y):hover, html .rail-pop #t-start:not(#z):not(#y):hover { background: color-mix(in srgb, var(--pop-ac) 78%, #fff) !important; color: rgb(20,20,20) !important;}
@@ -3875,6 +4293,61 @@ html #dg-ov .llp-item.dg-li:hover:not(#z):not(#y), html #dg-ov .llp-item.dg-li:f
 html #s-code .cb-copy svg:not(#z), html #code-badge .cb-copy svg:not(#z) { transition: transform .15s ease-out; transform-origin: 50% 50%;}
 html #s-code .cb-copy:hover svg:not(#z), html #code-badge .cb-copy:hover svg:not(#z) { transform: scale(1.55);}
 html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), html #code-badge .cb-copy:not(#z) { overflow: visible !important;}
+/* toolbar popups always sit above the cards */
+html .rail-pop:not(#z), html .s-pop:not(#z) { z-index: 1000 !important;}
+/* the three top bars use the sign-in screen's blue */
+html #s-me:not(#z):not(#y), html .float-brand:not(#z):not(#y), html #s-code:not(#z):not(#y) { background: rgb(28,52,80) !important; background-image: none !important;}
+/* popouts from the three top bars use the same blue */
+html body #prof-pop:not(#z):not(#y):not(#x), html body #pw-les:not(#z):not(#y):not(#x), html body #pw-pop:not(#z):not(#y):not(#x), html body #cp-les:not(#z):not(#y):not(#x) { background: rgb(28,52,80) !important; background-image: none !important; color: rgb(235,235,235);}
+html body #prof-pop:not(#z):not(#y):not(#x), html body #pw-les:not(#z):not(#y):not(#x), html body #pw-pop:not(#z):not(#y):not(#x), html body #cp-les:not(#z):not(#y):not(#x) { border-radius: 30px !important;}
+/* the left bar is two bars: always-there icons on top, the section switch below */
+#sr-top { position: absolute; z-index: 30; box-sizing: border-box; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: rgb(20,20,20); box-shadow: inset 0 0 0 1px rgba(235,235,235,0.1), 0 6px 20px rgba(20,20,20,0.3); overflow: visible;}
+#sr-top[hidden] { display: none !important;}
+#sr-top > div { width: 100%; margin: 0 !important; display: flex; justify-content: center; align-items: center;}
+html body #sr-top #sec-mode-btn:not(#z) { cursor: default; pointer-events: none;}
+html.ll-zoomtb #sr-top:not(#z):not(#y) { opacity: 0 !important; pointer-events: none !important; transition: opacity .15s ease !important;}
+/* every popout from the left bars and the top bars has the bars' extreme curve */
+html body .rail-pop:not(#z):not(#y):not(#x), html body .s-pop:not(#z):not(#y):not(#x), html body #prof-pop:not(#z):not(#y):not(#x), html body #pw-les:not(#z):not(#y):not(#x), html body #pw-pop:not(#z):not(#y):not(#x), html body #cp-les:not(#z):not(#y):not(#x), html body #flat-pop:not(#z):not(#y):not(#x), html body #pt-pop:not(#z):not(#y):not(#x), html body #calc-pop:not(#z):not(#y):not(#x), html body #tm-pop:not(#z):not(#y):not(#x), html body #ds-pop:not(#z):not(#y):not(#x), html body #lib-pop:not(#z):not(#y):not(#x), html body #dg-ov.dgpop .dg-card:not(#z):not(#y):not(#x), html body .cls-menu:not(#z):not(#y):not(#x), html body #co-pop:not(#z):not(#y):not(#x) { border-radius: 40px !important;}
+/* bottom left bar: one button that changes the section, the bar takes the section's colour, no waves */
+#sec-switch { display: none !important;}
+canvas.wv-rail { display: none !important;}
+#sec-one { flex: none; display: flex; align-items: center; justify-content: center; width: 52px; height: 48px; margin: 0 auto 4px; padding: 0; border: 0; border-radius: 16px; background: rgba(255,255,255,0.18); color: #fff; cursor: pointer; transition: transform .15s ease-out, background-color .15s;}
+#sec-one:hover { transform: scale(1.12); background: rgba(255,255,255,0.28);}
+#sec-one:active { transform: scale(.94);}
+#sec-one svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) { background: rgb(26,148,100) !important; background-image: none !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) { background: rgb(118,82,208) !important; background-image: none !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) { background: rgb(208,62,82) !important; background-image: none !important;}
+html body #sr:not(#z):not(#y):not(#x), html body .workspace > .tabs:not(#z):not(#y):not(#x) { transition: background-color .3s ease;}
+html.ll-clipsq .rail-pop::before, html.ll-clipsq .s-pop::before { display: none !important;}
+/* top left bar blue, bottom left bar white with icons in the section colour */
+html body #sr-top:not(#z):not(#y):not(#x) { background: rgb(28,52,80) !important; background-image: none !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) { background: #fff !important; background-image: none !important; --ink: rgb(26,148,100) !important; --sc: 26,148,100 !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(26,148,100) !important; --ink: rgb(26,148,100) !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(26,148,100,0.12) !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) { background: #fff !important; background-image: none !important; --ink: rgb(118,82,208) !important; --sc: 118,82,208 !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(118,82,208) !important; --ink: rgb(118,82,208) !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(118,82,208,0.12) !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) { background: #fff !important; background-image: none !important; --ink: rgb(208,62,82) !important; --sc: 208,62,82 !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(208,62,82) !important; --ink: rgb(208,62,82) !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(208,62,82,0.12) !important;}
+/* bottom left bar blue too, no waves anywhere in the bars, pink writing on the top bars and the top left bar */
+canvas.wv.wv-rail, .sec-badge > canvas.wv, .float-brand > canvas.wv, #s-me > canvas.wv, #s-code > canvas.wv { display: none !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) { background: rgb(28,52,80) !important; background-image: none !important; box-shadow: none !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(72,226,160) !important; --ink: rgb(72,226,160) !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(72,226,160,0.16) !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) { background: rgb(28,52,80) !important; background-image: none !important; box-shadow: none !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(178,150,255) !important; --ink: rgb(178,150,255) !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(178,150,255,0.16) !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) { background: rgb(28,52,80) !important; background-image: none !important; box-shadow: none !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt *, html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one *, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-adapt *, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one * { color: rgb(255,110,128) !important; --ink: rgb(255,110,128) !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one, html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) #sec-one { background: rgba(255,110,128,0.16) !important;}
+html body #sr-top:not(#z):not(#y):not(#x), html body #sr-top *:not(#z):not(#y):not(#x), html body #s-me:not(#z):not(#y):not(#x), html body #s-me *:not(#z):not(#y):not(#x), html body .float-brand:not(#z):not(#y):not(#x), html body .float-brand *:not(#z):not(#y):not(#x), html body #s-code:not(#z):not(#y):not(#x), html body #s-code *:not(#z):not(#y):not(#x), html body #acct-badge:not(#z):not(#y):not(#x), html body #acct-badge *:not(#z):not(#y):not(#x), html body #code-badge:not(#z):not(#y):not(#x), html body #code-badge *:not(#z):not(#y):not(#x), html body .sec-badge:not(#z):not(#y):not(#x), html body .sec-badge *:not(#z):not(#y):not(#x) { color: rgb(240,110,178) !important; --ink: rgb(240,110,178) !important;}
+html body #sr-top:not(#z):not(#y):not(#x) { background: rgb(10,45,190) !important;}
+html body #sr-top:not(#z):not(#y):not(#x) { background: rgb(38,38,42) !important;}
+html body #sr[data-sec="0"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="0"]:not(#z):not(#y):not(#x) { background: rgb(38,38,42) !important; background-image: none !important;}
+html body #sr[data-sec="1"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="1"]:not(#z):not(#y):not(#x) { background: rgb(38,38,42) !important; background-image: none !important;}
+html body #sr[data-sec="2"]:not(#z):not(#y):not(#x), html body .workspace > .tabs[data-sec="2"]:not(#z):not(#y):not(#x) { background: rgb(38,38,42) !important; background-image: none !important;}
 </style>
 <script>
 (function () {
@@ -3905,12 +4378,12 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
 
   /* ---- read-only mode indicator: Paused / Playing / Marking ---- */
   const modeGrp = el('div', '', 'sec-mode'), modeBtn = el('button', 'sec-playpause', 'sec-mode-btn'); modeBtn.type = 'button'; modeBtn.tabIndex = -1;
-  modeBtn.innerHTML = '<span class="pp-ico"><svg class="pp-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8a.9.9 0 0 0 1.4.8l11-7.4a.9.9 0 0 0 0-1.6l-11-7.4A.9.9 0 0 0 7 4.6z"/></svg><svg class="pp-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg><span class="pp-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></span></span><span class="pp-cap"></span>';
+  modeBtn.innerHTML = '<span class="pp-ico"><svg class="pp-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8a.9.9 0 0 0 1.4.8l11-7.4a.9.9 0 0 0 0-1.6l-11-7.4A.9.9 0 0 0 7 4.6z"/></svg><svg class="pp-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg><svg class="pp-ticksolo" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.8l4.6 4.6L19.2 7"/></svg><span class="pp-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></span></span><span class="pp-cap"></span>';
   modeGrp.appendChild(modeBtn); rail.appendChild(modeGrp);
   const pill = document.getElementById('mode-pill');
-  const modeSync = () => { const solo = pill && /pill-solo/.test(pill.className), rev = document.documentElement.dataset.reveal === '1'; const p = !solo ? 0 : rev ? 2 : 1; modeBtn.dataset.m = p; modeBtn.querySelector('.pp-cap').textContent = ['Paused', 'Playing', 'Marking'][p]; modeBtn.title = ['Your teacher is leading', 'Work at your own pace', 'You can check answers'][p]; };
+  const modeSync = () => { const solo = pill && /pill-solo/.test(pill.className), rev = document.documentElement.dataset.reveal === '1'; const p = window.__libViewing ? 2 : !solo ? 0 : rev ? 2 : 1; modeBtn.dataset.m = p; modeBtn.querySelector('.pp-cap').textContent = ['Paused', 'Playing', 'Marking'][p]; modeBtn.title = ['Your teacher is leading', 'Work at your own pace', 'You can check answers'][p]; };
   if (pill) new MutationObserver(modeSync).observe(pill, { attributes: true, attributeFilter: ['class'] });
-  new MutationObserver(modeSync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-reveal'] }); modeSync();
+  new MutationObserver(modeSync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-reveal'] }); window.addEventListener('ll-lib', modeSync); modeSync();
 
   /* ---- adaptive section ---- */
   const adapt = el('div', '', 'sec-adapt'); rail.appendChild(adapt);
@@ -3972,9 +4445,12 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
     const nm = document.getElementById('my-name'), close = () => { pp.hidden = true; me.classList.remove('open'); };
     me.addEventListener('click', (e) => { e.stopPropagation(); if (!pp.hidden) { close(); return; }
       document.querySelectorAll('.rail-pop,.s-pop').forEach((p) => { if (p !== pp) p.hidden = true; });
-      big.innerHTML = window.LLE ? window.LLE.svg(curE(), 44) : ''; who.innerHTML = '<input class="pf-name" maxlength="24" spellcheck="false" aria-label="Your name"><small>Student</small>'; { const inp = who.firstChild; inp.value = (nm && nm.textContent.trim()) || 'Student';
-        const save = async () => { const v = inp.value.replace(/\s+/g, ' ').trim(); if (!v || v === (nm && nm.textContent.trim())) { inp.value = (nm && nm.textContent.trim()) || v; return; } if (!(await window.renameMe(v))) inp.value = (nm && nm.textContent.trim()) || ''; };
-        inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); }); inp.addEventListener('blur', save); inp.addEventListener('click', (ev) => ev.stopPropagation()); } showGrid();
+      big.innerHTML = window.LLE ? window.LLE.svg(curE(), 44) : ''; who.innerHTML = '<div class="pf-nrow"><input class="pf-name pf-first" maxlength="20" spellcheck="false" autocomplete="off" placeholder="First name" aria-label="First name"><input class="pf-name pf-init" maxlength="1" spellcheck="false" autocomplete="off" placeholder="S" aria-label="Last name initial (one letter)"></div><small>Student</small>';
+        { const fi = who.querySelector('.pf-first'), li = who.querySelector('.pf-init'), cur = () => ((nm && nm.textContent.trim()) || '').replace(/\s+/g, ' '), split = (s) => { const m = /^(.*\S)\s+(\S)$/u.exec(s); return m ? [m[1], m[2]] : [s, '']; };
+          const fill = () => { const p = split(cur()); fi.value = p[0]; li.value = p[1]; }; fill();
+          li.addEventListener('input', () => { li.value = li.value.replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase(); });
+          const save = async () => { const f = fi.value.replace(/\s+/g, ' ').trim(), l = li.value.trim().toUpperCase(); if (!f || !l) { fill(); return; } const v = f + ' ' + l; if (v === cur()) return; if (!(await window.renameMe(v))) fill(); };
+          [fi, li].forEach((inp) => { inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); }); inp.addEventListener('click', (ev) => ev.stopPropagation()); inp.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== fi && document.activeElement !== li) save(); }, 0); }); }); } showGrid();
       pp.hidden = false; me.classList.add('open'); const r = me.getBoundingClientRect(); pp.style.left = Math.max(8, Math.min(r.left, innerWidth - pp.offsetWidth - 8)) + 'px'; pp.style.top = (r.bottom + 14) + 'px'; });
     document.addEventListener('click', (e) => { if (!pp.hidden && !e.target.closest('#prof-pop') && !e.target.closest('#s-me')) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }); }
@@ -3998,7 +4474,7 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
   const fbr = document.querySelector('.float-brand'), pgBtn = old.querySelector('.s-pg');
   if (fbr && pgBtn) {
     const pp = el('button', '', 'pill-page'); pp.type = 'button'; pp.title = 'Page'; fbr.appendChild(pp);
-    const upd = () => { const m = pgBtn.textContent.match(/\d+/); pp.textContent = 'Page ' + (m ? m[0] : '–'); };
+    const upd = () => { const lb = window.__cpLabel && window.__cpLabel(); if (lb) { pp.textContent = lb; return; } const m = pgBtn.textContent.match(/\d+/); pp.textContent = 'Page ' + (m ? m[0] : '–'); };
     new MutationObserver(upd).observe(pgBtn, { childList: true, characterData: true, subtree: true }); upd(); setInterval(upd, 400);
     /* the whole bubble opens a snapping page wheel (same as the teacher view) */
     const ROW = 40; let wp = null, commitT = null;
@@ -4057,7 +4533,7 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
     const list = box.querySelector('.lib-list');
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const paint = async () => {
-      if (!window.LLLib) return; let items = await window.LLLib.list(); const cat = window.__libCat, cid = window.__classId || '', vid = window.__libViewing || '';
+      if (!window.LLLib) return; let items = (await window.LLLib.list()).sort((x, y) => (y.added || y.used) - (x.added || x.used));   /* newest upload at the top, oldest at the bottom, whatever was opened last */ const cat = window.__libCat, cid = window.__classId || '', vid = window.__libViewing || '';
       if (cat) items = items.filter((m) => cat[m.id] || m.id === cid).map((m) => cat[m.id] && cat[m.id].name ? Object.assign({}, m, { name: cat[m.id].name }) : m);
       list.innerHTML = '';
       if (!items.length) { list.innerHTML = '<div class="lib-empty">Booklets from your class will be kept here.</div>'; return; }
@@ -4156,7 +4632,7 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
     'tray.full': mk(S, '<path d="M3.5 13.5l2.3-7a1.6 1.6 0 0 1 1.5-1.1h9.4a1.6 1.6 0 0 1 1.5 1.1l2.3 7v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 13.5h5l1 2h5l1-2h5M8.8 8.8h6.4M9.4 11.4h5.2"/>')
   };
   window.LL_SF = SF;
-  const put = (el, name) => { if (!el) return; const old = el.querySelector('svg:not(.pp-play):not(.pp-pause)'); const t = document.createElement('div'); t.innerHTML = SF[name]; const n = t.firstChild; if (old) old.replaceWith(n); else el.insertBefore(n, el.firstChild); };
+  const put = (el, name) => { if (!el) return; const old = el.querySelector('svg:not(.pp-play):not(.pp-pause):not(.pp-ticksolo)'); const t = document.createElement('div'); t.innerHTML = SF[name]; const n = t.firstChild; if (old) old.replaceWith(n); else el.insertBefore(n, el.firstChild); };
   const q = (s) => document.querySelector(s);
   document.querySelectorAll('#sec-switch .ss').forEach((b, i) => { put(b, ['person.3.fill', 'book.fill', 'checkmark.square.fill'][i]); const v = b.querySelector('svg'), z = [32, 28, 22][i]; v.style.setProperty('width', z + 'px', 'important'); v.style.setProperty('height', z + 'px', 'important'); });
   const map = { '#sec-new': 'plus', '#sec-edit': 'pencil', '#sec-award': 'star.fill', '#sec-dl': 'arrow.down.to.line', '#book-btn': 'folder.fill', '#sr-folder': 'folder.fill', '#timer-btn': 'clock', '#sec-dnew': 'plus.square.fill', '#sec-dlive': 'chart.bar.fill', '#diag-btn': 'tray.full', '#sr-join': 'plus', '#tm-btn': 'clock' };
@@ -4193,7 +4669,7 @@ html #s-code:not(#z), html #code-badge:not(#z), html #s-code .cb-copy:not(#z), h
 /* ---- liquid waves inside the top bubbles (Swift LiquidWaves) ---- */
 (function () {
   const au = (hex) => [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16)).join(',');
-  const W = 'rgba(' + au('#ffffff') + ',.06)', P = 'rgba(' + au('#F06EB2') + ',.16)';
+  const W = 'rgba(' + au('#ffffff') + ',.06)', P = 'rgba(' + au('#ffffff') + ',.14)';
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const items = [];
   const surface = (g, w, h, level, amp, len, ph, fill) => {
@@ -4254,6 +4730,8 @@ window.__stripPageNums = async function (page, vp, cv) {
     const t = (it.str || '').trim(); if (!t || !it.transform || !(PN.test(t) || /^page$/i.test(t))) return;
     const T = it.transform, e = M[0] * T[4] + M[2] * T[5] + M[4], f = M[1] * T[4] + M[3] * T[5] + M[5], h = Math.max(6, Math.abs(it.height || 10) * vp.scale), w = Math.max(4, Math.abs(it.width || 8) * vp.scale);
     if (!(f < H * 0.075 || f > H * 0.925)) return;
+    /* a number sitting right against other text on its line is part of that text (the 1 in a mark "(1)"), not a page number */
+    { const x0 = T[4], x1 = x0 + (it.width || 0), by = T[5]; if (tc.items.some((o) => o !== it && o.transform && (o.str || '').trim() && Math.abs(o.transform[5] - by) < 4 && ((o.transform[4] + (o.width || 0) > x0 - 8 && o.transform[4] + (o.width || 0) <= x0 + 1) || (o.transform[4] >= x1 - 1 && o.transform[4] < x1 + 8)))) return; }
     let c = 'rgb(255,255,255)'; try { const d = g.getImageData(Math.max(0, Math.round(e - 8)), Math.max(0, Math.min(H - 1, Math.round(f - h * 0.4))), 1, 1).data; if (d[3] > 200) c = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'; } catch (_) {}
     g.fillStyle = c; g.fillRect(e - 3, f - h * 1.05, w + 6, h * 1.4);
   });
@@ -4285,11 +4763,11 @@ window.LLLib = (function () {
     async usage() { try { const e = await navigator.storage.estimate(); return e; } catch (_) { return null; } }
   };
 })();
-window.llLibFmt = (m) => { const d = new Date(m.used), mb = m.size / 1048576; return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + (mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(m.size / 1024)) + ' KB'); };
+window.llLibFmt = (m) => { const d = new Date(m.added || m.used), mb = m.size / 1048576; return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + (mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(m.size / 1024)) + ' KB'); };
 
 (function () {
   if (document.getElementById('old-bar')) return;
-  const b = document.createElement('div'); b.id = 'old-bar'; b.hidden = true; b.innerHTML = '<span></span><button type="button">Back to class booklet</button>';
+  const b = document.createElement('div'); b.id = 'old-bar'; b.hidden = true; b.innerHTML = '<span></span><button type="button">Return back to your live lesson</button>';
   b.querySelector('button').addEventListener('click', () => { if (window.__libBack) window.__libBack(); b.hidden = true; });
   document.body.appendChild(b);
   if (window.LLLib) window.LLLib.persist();
@@ -4327,7 +4805,8 @@ window.LLFlatIcons = (function () {
   return {
     off: w('<rect x="5.5" y="3.5" width="13" height="17" rx="2.6"/><path d="M10.5 17.4h3"/>'),
     on: w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>'),
-    choice: '<span class="ft-ico">' + w('<path d="M8.4 5.5h7.2l4.3 13H4.1z"/><path d="M9.6 15.6h4.8"/>') + '<span class="ft-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg></span></span>'
+    choice: w('<rect x="2.5" y="7" width="19" height="10" rx="5"/><circle cx="16.5" cy="12" r="2.4" fill="rgb(61,220,151)" style="fill:rgb(61,220,151)"/>').replace('stroke:currentColor', 'stroke:rgb(61,220,151) !important'),
+    choiceOff: w('<rect x="2.5" y="7" width="19" height="10" rx="5"/><circle cx="7.5" cy="12" r="2.4" fill="currentColor"/>')
   };
 })();
 
@@ -4365,7 +4844,7 @@ window.LLFlatIcons = (function () {
         window.__llS = sc;
       };
       window.__llSize = size; size(); if (!window.__ktBound) { window.__ktBound = 1; { let had = false; new MutationObserver(() => { const u = document.documentElement.classList.contains('ll-untilt'); if (had && !u) window.__llSize(true); had = u; }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } addEventListener('resize', size); if (window.visualViewport) { visualViewport.addEventListener('resize', size); } addEventListener('orientationchange', () => setTimeout(size, 250)); } }   /* the tilted page is exactly the visible screen's size (on iPad, 100vh is taller than what you can see, which pushed the top pills and the rail off the screen) */   /* how much bigger the top of a tilted screen is drawn: the three top pills are pulled back by this much so they stay on screen */
-    fb.innerHTML = I[can && on ? 'choice' : on ? 'on' : 'off']; fb.classList.toggle('open', on); fb.classList.toggle('dis', !can); fb.setAttribute('aria-disabled', can ? 'false' : 'true'); fb.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fb.innerHTML = I[on ? 'on' : 'off']; fb.classList.toggle('open', on); fb.classList.toggle('dis', !can); fb.setAttribute('aria-disabled', can ? 'false' : 'true'); fb.setAttribute('aria-pressed', on ? 'true' : 'false');
     fb.title = can ? 'Flat tablet view: tap for settings' : (on ? 'Your teacher has switched on the flat tablet view' : 'Your teacher hasn’t allowed the flat tablet view'); fb.setAttribute('aria-label', fb.title);
     if (!can) pop.hidden = true;
     const sw = $('#fp-on'); sw.classList.toggle('on', on); sw.setAttribute('aria-pressed', on ? 'true' : 'false'); $('#fp-k').value = tilt(); $('#fp-kv').textContent = Math.round(tilt()) + '\u00b0'; $('#fp-g').value = glow(); $('#fp-gv').textContent = Math.round(glow() * 100) + '%'; $('#fp-auto').checked = rd(K_AUTO) === '1';
@@ -4393,6 +4872,32 @@ window.LLFlatIcons = (function () {
   document.addEventListener('click', () => { pop.hidden = true; }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
   if (rd(K_AUTO) === '1') watch(false);
   window.__flatApply();
+})();
+
+/* ---- Cards button (student): the teacher sets Off / On for everyone / Students choose; when students choose, tapping switches cards on or off for just this student ---- */
+(function () {
+  if (document.getElementById('cards-btn')) return;
+  const fl = document.getElementById('sec-flat') || document.getElementById('sec-timer'); if (!fl || !fl.parentNode) return;
+  const CW = (b) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.1;stroke-linejoin:round;stroke-linecap:round">' + b + '</svg>', CB = '<rect x="3.5" y="8" width="13.5" height="12" rx="2.6"/><path d="M7.5 4.5h10a3 3 0 0 1 3 3V15"/>';
+  const TK = '<span class="ft-tog"></span>', TKO = '<span class="ft-tog off"></span>';
+  const g = document.createElement('div'); g.id = 'sec-cards'; const b = document.createElement('button'); b.type = 'button'; b.className = 'rb'; b.id = 'cards-btn'; g.appendChild(b); fl.parentNode.insertBefore(g, fl);
+  const paint = () => {
+    const m = window.__cpState ? window.__cpState() : 'off', loc = m === 'choice' && window.__cpLocal && window.__cpLocal(), open = m === 'on' || loc;
+    b.innerHTML = (m === 'choice' ? loc : m === 'on') ? CW(CB) : CW('<path d="M12 6.5C10.5 5.3 8.3 4.8 5 5v13c3.3-.2 5.5.3 7 1.5 1.5-1.2 3.7-1.7 7-1.5V5c-3.3-.2-5.5.3-7 1.5zM12 6.5v13"/>');
+    b.classList.toggle('open', open); b.classList.toggle('dis', m !== 'choice'); b.classList.toggle('lock', m === 'on'); b.setAttribute('aria-pressed', open ? 'true' : 'false');
+    b.title = m === 'off' ? 'Your teacher hasn’t switched cards on' : m === 'on' ? 'Your teacher has switched cards on' : loc ? 'Cards: on. Tap to go back to the booklet' : 'Cards: off. Tap to use cards'; b.setAttribute('aria-label', b.title);
+  };
+  b.addEventListener('click', (e) => { e.stopPropagation(); if ((window.__cpState ? window.__cpState() : 'off') === 'choice' && window.__cpToggle) window.__cpToggle(); });
+  window.addEventListener('ll-cpst', paint); paint();
+})();
+
+/* ---- leaderboard: same liquid waves as the top bubbles ---- */
+(function () {
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, W = 'rgba(255,255,255,.06)', P = 'rgba(255,255,255,.14)';
+  window.__lbWave = (host) => { if (!host || host.querySelector('canvas.wv-lb')) return; const c = document.createElement('canvas'); c.className = 'wv-lb'; c.setAttribute('aria-hidden', 'true'); host.insertBefore(c, host.firstChild); };
+  const surface = (g, w, h, level, amp, len, ph, fill) => { g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 3; x += 3) g.lineTo(x, h * level + amp * Math.sin(x / len * 2 * Math.PI + ph)); g.lineTo(w, h); g.closePath(); g.fillStyle = fill; g.fill(); };
+  const draw = (t) => document.querySelectorAll('canvas.wv-lb').forEach((c) => { const h = c.parentNode, w = h.clientWidth, ht = h.clientHeight, k = window.devicePixelRatio || 1; if (!w || !ht) return; if (c.width !== Math.round(w * k) || c.height !== Math.round(ht * k)) { c.width = Math.round(w * k); c.height = Math.round(ht * k); } const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, ht); surface(g, w, ht, .52, 4.5, 130, t * .7, W); surface(g, w, ht, .64, 4, 95, -t * .55 + 1.7, P); });
+  let last = 0; const loop = (ms) => { if (!document.hidden && ms - last > 33) { last = ms; draw(ms / 1000); } if (!still) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 })();
 
 /* ---- AQA GCSE Physics Equations Sheet (2026), tabbed in the order of the printed sheet; symbols / words / units ---- */
@@ -4514,6 +5019,99 @@ window.LLDSSize = function (pop) {
   function soon() { if (!q) q = requestAnimationFrame(all); }
   new MutationObserver(soon).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'], childList: true });
   window.addEventListener('resize', soon); window.addEventListener('orientationchange', soon);
+})();
+</script>
+<script>
+/* ---- the left bar in two: the always-there icons in the top bar, the three switch icons (and what they switch) in the bar below ---- */
+(function () {
+  var ORDER = ['sec-mode', 'sec-cards', 'sec-view', 'sec-flat', 'sec-compete', 'sec-timer'];
+  var rail = null, top = null, tries = 0;
+  function findRail() { return document.querySelector('.workspace > .tabs[data-sec]') || document.getElementById('sr'); }
+  /* the rules written for the old single bar also apply inside the new top bar */
+  function cloneRules() {
+    var RX = /^((?:html\s+)?(?:body\s+)?)(?:#sr|\.workspace\s*>\s*\.tabs(?:\[[^\]]*\])?|\.s-rail)((?::not\([^)]*\))*)\s+(.+)$/, SKIP = /sec-switch|sec-adapt|sec-tint|sec-pane|\.wv\b|wv-rail|\.ss\b/, out = [];
+    var conv = function (text) { var parts = text.split(','), res = []; parts.forEach(function (p) { var m = p.trim().match(RX); if (m && !SKIP.test(m[3])) res.push(m[1] + '#sr-top' + m[2] + ' ' + m[3]); }); return res.join(', '); };
+    var walk = function (rules, wrap) {
+      Array.prototype.forEach.call(rules, function (r) {
+        if (r.type === 1) { var sel = conv(r.selectorText); if (sel) { var css = sel + ' {' + r.style.cssText + '}'; out.push(wrap ? wrap(css) : css); } }
+        else if (r.type === 4 && r.cssRules) { walk(r.cssRules, function (c) { return '@media ' + r.conditionText + ' {' + c + '}'; }); }
+      });
+    };
+    Array.prototype.forEach.call(document.styleSheets, function (ss) { try { if (ss.ownerNode && ss.ownerNode.id === 'sr-top-css') return; walk(ss.cssRules, null); } catch (_) {} });
+    var st = document.createElement('style'); st.id = 'sr-top-css'; st.textContent = out.join('\n'); document.head.appendChild(st);
+  }
+  function build() {
+    rail = findRail(); if (!rail || !rail.parentNode || document.getElementById('sr-top')) return !!document.getElementById('sr-top');
+    top = document.createElement('div'); top.id = 'sr-top'; top.setAttribute('data-ll', 'srtop'); rail.parentNode.insertBefore(top, rail);
+    cloneRules(); return true;
+  }
+  function gather() {
+    if (!top) return; var moved = false;
+    ORDER.forEach(function (id) { var n = document.getElementById(id); if (n && n.parentNode !== top) { top.appendChild(n); moved = true; } });
+    var want = ORDER.map(function (id) { return document.getElementById(id); }).filter(function (n) { return n && n.parentNode === top; }), have = Array.prototype.slice.call(top.children);
+    if (want.some(function (n, i) { return have[i] !== n; })) want.forEach(function (n) { top.appendChild(n); });
+    top.hidden = !top.querySelector(':scope > div:not([hidden])');
+  }
+  function place() {
+    if (!top || !rail) return; var cs = getComputedStyle(rail);
+    if (cs.display === 'none') { top.style.display = 'none'; return; } top.style.display = '';
+    top.style.width = rail.offsetWidth + 'px'; top.style.borderRadius = cs.borderTopLeftRadius; top.style.boxShadow = cs.boxShadow;
+    var par = top.offsetParent || document.body, pr = par.getBoundingClientRect(), rr = rail.getBoundingClientRect(), k = par.offsetWidth ? pr.width / par.offsetWidth : 1; if (!(k > 0.2)) k = 1;
+    top.style.left = ((rr.left - pr.left) / k) + 'px';
+    var m0 = parseFloat(rail.style.marginTop) || 0, nat = (rr.top - pr.top) / k - m0, H = top.offsetHeight, G = H + 10 + rail.offsetHeight, ph = par.offsetHeight || innerHeight;
+    var s = Math.max(84, 84 + (ph - 12 - 84 - G) / 2);   /* the two bars sit as one group, centred */
+    top.style.top = Math.round(s) + 'px'; rail.style.setProperty('margin-top', Math.round(s + H + 10 - nat) + 'px', 'important');
+  }
+  function tick() { if (!top && !build()) return; gather(); place(); }
+  var iv = setInterval(function () { tick(); if (++tries > 40 && top) clearInterval(iv); }, 300);
+  window.addEventListener('resize', place); window.addEventListener('ll-lib', function () { setTimeout(place, 50); });
+  setInterval(function () { if (top) { gather(); place(); } }, 1200);
+  try { new ResizeObserver(place).observe(document.documentElement); } catch (_) {}
+})();
+</script>
+<script>
+(function () {
+  var NAMES = ['Classes', 'Booklets', 'Diagnostics'], rail = null, one = null, last = '';
+  function sync() {
+    if (!rail) rail = document.querySelector('.workspace > .tabs[data-sec]') || document.getElementById('sr'); if (!rail) return;
+    var sw = rail.querySelector('#sec-switch'); if (!sw) return;
+    var ss = sw.querySelectorAll('.ss'); if (ss.length < 2) return;
+    if (!one) { one = document.createElement('button'); one.id = 'sec-one'; one.type = 'button'; rail.insertBefore(one, sw);
+      one.addEventListener('click', function (e) { e.stopPropagation(); var c = +rail.getAttribute('data-sec') || 0, n = ss[(c + 1) % ss.length]; if (n) n.click(); setTimeout(sync, 30); }); }
+    var c = +rail.getAttribute('data-sec') || 0, key = c + ':' + ss.length; if (key === last) return; last = key;
+    var svg = ss[c] && ss[c].querySelector('svg'); one.innerHTML = svg ? svg.outerHTML : '';
+    var nx = (c + 1) % ss.length; one.title = 'Switch to ' + (NAMES[nx] || 'next'); one.setAttribute('aria-label', one.title);
+  }
+  setInterval(sync, 400);
+  try { var mo = new MutationObserver(sync); var t = setInterval(function () { var r = document.querySelector('.workspace > .tabs[data-sec]') || document.getElementById('sr'); if (r) { clearInterval(t); mo.observe(r, { attributes: true, attributeFilter: ['data-sec'] }); sync(); } }, 300); } catch (_) {}
+})();
+</script>
+<script>
+/* Apple-style continuous corners (the curve starts 1.53 x the radius away from the corner and eases in, so there is no visible join) */
+(function () {
+  try { if (!window.CSS || !CSS.supports || !CSS.supports('clip-path', 'path("M0 0L1 1Z")')) return; } catch (_) { return; }
+  document.documentElement.classList.add('ll-clipsq');
+  var SEL = ['.rail-pop', '.s-pop', '#prof-pop', '#pw-les', '#pw-pop', '#cp-les', '#flat-pop', '#pt-pop', '#calc-pop', '#tm-pop', '#ds-pop', '#lib-pop', '#dg-ov.dgpop .dg-card', '.cls-menu', '#co-pop',
+    '#s-me', '.float-brand', '#s-code', '#acct-badge', '#code-badge', '.sec-badge', '#sr', '#sr-top', '.workspace > .tabs', '#old-bar button'].join(','), seen = new WeakSet(), ro = null;
+  var K = 1.52866483, S = [[[1.08849296, 0], [0.86840694, 0], [0.63149379, 0.07491139]], [[0.37282383, 0.16905956], [0.16905956, 0.37282383], [0.07491139, 0.63149379]], [[0, 0.86840694], [0, 1.08849296], [0, 1.52866483]]];
+  function path(W, H, r) {
+    r = Math.min(r, W / 2, H / 2); var fx = Math.min(1, (W / 2) / (K * r)), fy = Math.min(1, (H / 2) / (K * r)), X = r * fx, Y = r * fy, out = [];
+    var T = [function (a, b) { return [W - a * X, b * Y]; }, function (a, b) { return [W - b * X, H - a * Y]; }, function (a, b) { return [a * X, H - b * Y]; }, function (a, b) { return [b * X, a * Y]; }];
+    var f = function (p) { return p[0].toFixed(2) + ' ' + p[1].toFixed(2); };
+    T.forEach(function (t, i) { out.push((i ? 'L' : 'M') + f(t(K, 0))); S.forEach(function (sg) { out.push('C' + f(t(sg[0][0], sg[0][1])) + ' ' + f(t(sg[1][0], sg[1][1])) + ' ' + f(t(sg[2][0], sg[2][1]))); }); });
+    return 'path("' + out.join(' ') + ' Z")';
+  }
+  function cut(el) {
+    var w = el.offsetWidth, h = el.offsetHeight; if (!w || !h) return;
+    var r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; if (r < 4) { el.style.removeProperty('clip-path'); el.style.removeProperty('-webkit-clip-path'); return; }
+    var p = path(w, h, r); el.style.setProperty('clip-path', p); el.style.setProperty('-webkit-clip-path', p);
+  }
+  function scan() {
+    var list = document.querySelectorAll(SEL);
+    for (var i = 0; i < list.length; i++) { var el = list[i]; if (seen.has(el)) continue; seen.add(el); if (ro) ro.observe(el); cut(el); }
+  }
+  try { ro = new ResizeObserver(function (es) { es.forEach(function (e) { cut(e.target); }); }); } catch (_) {}
+  scan(); setInterval(scan, 800); window.addEventListener('resize', function () { var l = document.querySelectorAll(SEL); for (var i = 0; i < l.length; i++) cut(l[i]); });
 })();
 </script>
 </body>
